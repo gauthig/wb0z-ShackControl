@@ -70,10 +70,9 @@ extracted Node-RED settings (COM7, UDP ports, MQTT broker `192.168.1.54`, etc.).
 3. See **docs\CONFIGURATION.md** for an explanation of every setting.
 
 Key things to confirm:
-- **Serial port** for the Palstar LA-1K amp is `COM7` (Device Manager → Ports).
+- **Serial ports** (Device Manager → Ports): Palstar LA-1K amp `COM7` (9600 8N1),
+  ERC-Mini rotator `COM5` (9600 8N1), Palstar HF-Auto tuner `COM4` (4800 8N2).
 - **MQTT broker** address matches your Home Assistant Mosquitto (`192.168.1.54:1883`).
-- **UDP ports** for PST Rotator (12000/12001) and HF-Auto tuner (13080/12020) match
-  the ports configured in those applications.
 
 ---
 

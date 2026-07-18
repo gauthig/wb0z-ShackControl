@@ -8,7 +8,9 @@
   "scripts": {
     "start": "node server/index.js",
     "setup": "node server/setup.js",
-    "dev": "node server/index.js"
+    "dev": "node server/index.js",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -22,5 +24,11 @@
   },
   "engines": {
     "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@stylistic/eslint-plugin": "^5.10.0",
+    "eslint": "^10.7.0",
+    "globals": "^17.7.0"
   }
 }
