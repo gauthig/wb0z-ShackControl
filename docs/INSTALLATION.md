@@ -1,169 +1,204 @@
-# Installation Guide — Windows 11
+# Installation Guide — Windows, Linux & macOS
 
-This guide walks you through installing and running the **Ham Radio Web App** on a
-Windows 11 PC (the same machine that currently runs Node-RED). No prior Node.js
-experience is required — just follow each step in order.
+This guide walks through installing and running **WB0Z Shack Control** on the
+machine physically connected to your station hardware (Windows 11/10, Linux, or
+macOS / OS X).
 
 ---
 
-## 1. Install Node.js (LTS)
+## 1. Prerequisites & Required Libraries
 
-The app runs on **Node.js 18 or newer** (20 LTS recommended).
+- **Node.js `>= 18.0.0`** (20 LTS or 22/24 LTS recommended) — includes `npm`
+- **Git** — for cloning and pulling updates from GitHub
+- **Native C/C++ build tools** — required if `serialport` needs to compile its
+  native bindings (`@serialport/bindings-cpp`) on your OS/CPU
 
-1. Open a browser and go to **https://nodejs.org**.
-2. Download the **LTS** installer for Windows (the `.msi` file, 64-bit).
-3. Run the installer. Accept the license and keep all default options.
-   - On the *Tools for Native Modules* screen, **leave the checkbox enabled**
-     ("Automatically install the necessary tools…"). This is required so the
-     `serialport` package can build for COM7. A small extra window (Chocolatey /
-     Build Tools) may open and take several minutes — let it finish.
-4. When the installer completes, click **Finish**.
+All JavaScript runtime libraries (`express`, `ws`, `serialport`, `mqtt`,
+`jsonwebtoken`, `bcryptjs`) are installed automatically by `npm install`.
 
-### Verify the install
-1. Press `Windows key`, type **cmd**, and open **Command Prompt**.
-2. Run:
-   ```bat
+---
+
+## 2. Platform Setup
+
+### Windows 11 / 10
+
+1. Download and run the 64-bit **Node.js LTS** `.msi` installer from
+   [https://nodejs.org](https://nodejs.org).
+   - On the *Tools for Native Modules* screen, leave **"Automatically install
+     the necessary tools…"** checked so `serialport` can build if needed.
+2. Verify in PowerShell or Command Prompt:
+   ```powershell
    node --version
    npm --version
+   git --version
    ```
-   You should see version numbers (e.g. `v20.x.x` and `10.x.x`). If you get
-   "not recognized", restart the PC and try again.
+3. Open **Device Manager → Ports (COM & LPT)** and note your serial port numbers
+   (defaults: LA-1K amp `COM7`, ERC-Mini rotator `COM5`, HF-Auto tuner `COM4`).
+4. Allow TCP port `3000` through Windows Firewall on **Private** networks:
+   ```powershell
+   New-NetFirewallRule -DisplayName "WB0Z Shack Control" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private
+   ```
+
+### Linux (Ubuntu / Debian / Raspberry Pi OS / Fedora)
+
+1. Install Node.js LTS, Git, and native build dependencies:
+   ```bash
+   # Ubuntu / Debian / Raspberry Pi OS
+   sudo apt update
+   sudo apt install -y git build-essential python3 make g++ libudev-dev curl
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+   sudo apt install -y nodejs
+
+   # Fedora / RHEL
+   # sudo dnf install -y git gcc-c++ make python3 systemd-devel nodejs
+   ```
+2. Add your user to the `dialout` group so Node.js can open USB-serial ports
+   without running as `root`:
+   ```bash
+   sudo usermod -aG dialout "$USER"
+   ```
+   Log out and back in for the new group membership to take effect.
+3. Identify persistent serial device paths (preferred over `/dev/ttyUSB0` because
+   they stay stable across reboots):
+   ```bash
+   ls -l /dev/serial/by-id/
+   ```
+4. If UFW is enabled, allow LAN access on port `3000`:
+   ```bash
+   sudo ufw allow from 192.168.1.0/24 to any port 3000 proto tcp
+   ```
+
+### macOS (OS X)
+
+1. Install Xcode Command Line Tools and Node.js LTS via Homebrew:
+   ```bash
+   xcode-select --install
+   brew install node git
+   ```
+2. If you use CH340 or CP210x USB-to-serial adapters, install the vendor macOS
+   VCP driver (FTDI and standard CDC adapters work out of the box).
+3. List connected serial ports:
+   ```bash
+   ls /dev/cu.usbserial-* /dev/cu.usbmodem*
+   ```
 
 ---
 
-## 2. Copy the application to your PC
+## 3. Download & Install the Application
 
-1. Download / copy the entire `ham_radio_web_app` folder to a location such as:
-   ```
-   C:\ham_radio_web_app
-   ```
-2. Make sure the folder contains these subfolders: `server`, `client`, `config`, `docs`.
-
----
-
-## 3. Install dependencies
-
-1. Open **Command Prompt**.
-2. Change into the app folder:
-   ```bat
-   cd C:\ham_radio_web_app
-   ```
-3. Install the required packages:
-   ```bat
-   npm install
-   ```
-   This downloads Express, the serial/MQTT libraries, etc. It can take 1–3 minutes.
-   - If you see warnings about `serialport`, ensure the build tools from Step 1 were
-     installed. You can re-run `npm install` after installing them.
-
----
-
-## 4. Configure your station
-
-The app ships with a configuration **template** already filled in with your
-extracted Node-RED settings (COM7, UDP ports, MQTT broker `192.168.1.54`, etc.).
-
-1. On first launch the app automatically creates `config\config.json` from
-   `config\config.template.json`. You do **not** need to create it by hand.
-2. To review or change settings, open `config\config.json` in **Notepad** after the
-   first run, or edit `config\config.template.json` **before** the first run.
-3. See **docs\CONFIGURATION.md** for an explanation of every setting.
-
-Key things to confirm:
-- **Serial ports** (Device Manager → Ports): Palstar LA-1K amp `COM7` (9600 8N1),
-  ERC-Mini rotator `COM5` (9600 8N1), Palstar HF-Auto tuner `COM4` (4800 8N2).
-- **MQTT broker** address matches your Home Assistant Mosquitto (`192.168.1.54:1883`).
-
----
-
-## 5. Start the server
-
-From the app folder in Command Prompt:
-```bat
-npm start
+```bash
+git clone https://github.com/gauthig/wb0z-ShackControl.git
+cd wb0z-ShackControl
+npm install
 ```
 
-You should see:
+*(Optional — on your development PC only, if using the Antigravity/Claude MCP server):*
+```bash
+cd mcp
+npm install
+cd ..
 ```
-========================================================
-  WB0Z - Flex 8600
-  HTTP + WebSocket listening on http://0.0.0.0:3000
-  Open http://localhost:3000 in your browser.
-========================================================
-```
-
-On the **first** start the app also creates the default admin account:
-```
-[setup] Created default admin user 'wb0z'.
-```
-
-> **Note:** If COM7 is not present (e.g. the amp is off), you will see a
-> "Could not open COM7" message. This is harmless — the app keeps running and will
-> connect automatically when the port becomes available.
 
 ---
 
-## 6. Log in
+## 4. Configure Local Credentials & Station Settings
 
-1. On the same PC, open a browser to **http://localhost:3000**.
-2. Sign in with the initial admin account:
-   - **Username:** `wb0z` (or `ADMIN_DEFAULT_USER` from `.env`)
-   - **Password:** the `ADMIN_DEFAULT_PASSWORD` you set in `.env`, or the random one-time password printed in the startup console output on first run.
-3. **Change the admin password immediately** using the *Change Password* button in
-   the top-right corner.
+1. *(Optional)* Copy `.env.example` to `.env` (gitignored) and set your preferred
+   first-run admin credentials and MQTT password:
+   ```bash
+   cp .env.example .env
+   ```
+   If `ADMIN_DEFAULT_PASSWORD` is left unset on a brand-new install,
+   `server/setup.js` generates a random one-time admin password and prints it
+   once in the startup console output.
+2. Start the server once (`npm start`). On first launch it automatically:
+   - Clones `config/config.template.json` → `config/config.json` (gitignored)
+   - Generates a random `site.jwt_secret`
+   - Seeds `config/users.json` (gitignored) with the initial admin user
+3. Open **`http://localhost:3000`** in your browser, sign in, and change the
+   admin password immediately from **Change Password** in the top bar.
+4. Open **Settings** (`/settings`) to configure:
+   - Station callsign & site name
+   - Serial COM ports / `/dev/serial/by-id/...` / `/dev/cu.*` paths and baud rates
+   - FlexRadio discovery/manual IP & amplifier RF drive limits
+   - Antenna names, HF-Auto default modes, and rotator heading presets
+   - Home Assistant base URL, long-lived access token, entity IDs, and MQTT broker
+5. Restart the server so hardware and network changes take effect.
+
+See **[CONFIGURATION.md](CONFIGURATION.md)** for full details on every setting.
 
 ---
 
-## 7. Access from other devices on your network (optional)
+## 5. Run Automatically on Boot
 
-The server listens on all network interfaces, so a tablet or laptop on the same
-LAN can reach it.
+### Windows — Task Scheduler or PM2
+- **Task Scheduler:** Create a task triggered *At startup* running
+  `C:\Program Files\nodejs\node.exe` with argument `server\index.js` and
+  *Start in* set to the repo directory.
+- **PM2:**
+  ```powershell
+  npm install -g pm2 pm2-windows-startup
+  pm2-startup install
+  pm2 start server/index.js --name shack-control
+  pm2 save
+  ```
 
-1. Find your PC's local IP: in Command Prompt run `ipconfig` and note the
-   **IPv4 Address** (e.g. `192.168.1.50`).
-2. On the tablet's browser, go to `http://192.168.1.50:3000`.
-3. **Windows Firewall**: the first time, Windows may prompt to allow Node.js
-   through the firewall — click **Allow access** (Private networks). If you missed
-   the prompt, add an inbound rule for TCP port **3000** in *Windows Defender
-   Firewall → Advanced Settings*.
+### Linux — `systemd`
+Create `/etc/systemd/system/shack-control.service`:
+```ini
+[Unit]
+Description=WB0Z Shack Control
+After=network-online.target
+Wants=network-online.target
 
----
+[Service]
+Type=simple
+User=youruser
+WorkingDirectory=/opt/wb0z-ShackControl
+ExecStart=/usr/bin/node server/index.js
+Restart=on-failure
+RestartSec=5
+Environment=NODE_ENV=production
 
-## 8. Run automatically on boot (optional)
+[Install]
+WantedBy=multi-user.target
+```
+Then run:
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now shack-control
+```
 
-To keep the app running and start it with Windows, use **PM2**:
-
-```bat
-npm install -g pm2 pm2-windows-startup
-pm2-startup install
-cd C:\ham_radio_web_app
-pm2 start server/index.js --name ham-radio
+### macOS — PM2 or `launchd`
+```bash
+npm install -g pm2
+pm2 start server/index.js --name shack-control
+pm2 startup
 pm2 save
 ```
 
-To view logs: `pm2 logs ham-radio`. To stop: `pm2 stop ham-radio`.
+---
 
-Alternatively, create a simple `start.bat` file containing:
-```bat
-@echo off
-cd /d C:\ham_radio_web_app
-npm start
+## 6. Updating an Existing Installation
+
+```bash
+git pull origin main
+npm install
+# Restart the ShackControl service
 ```
-and place a shortcut to it in your Startup folder (`shell:startup`).
+
+Your server-local `config/config.json`, `config/users.json`, and `.env` files
+are gitignored and are preserved across updates.
 
 ---
 
 ## Troubleshooting
 
 | Problem | Fix |
-|---|---|
-| `node` not recognized | Reinstall Node.js, restart the PC. |
-| `npm install` fails on serialport | Install the *Tools for Native Modules* from the Node.js installer, then re-run. The app still runs without it (amp in simulation mode). |
-| Can't reach from tablet | Check Windows Firewall inbound rule for port 3000; confirm both devices are on the same network. |
-| COM7 won't open | Confirm the amp is powered and the correct port number in Device Manager; update `serial.palstar_la1k_amp.serial_port` in `config.json`. |
-| Port 3000 already in use | Change `site.http_port` in `config.json` to another port (e.g. 8080). |
-| Forgot admin password | Stop the app, delete `config\users.json`, restart — the default `wb0z` admin is recreated. |
-
----
-
-For configuration details see **CONFIGURATION.md**. For feature overview see **README.md**.
+| :--- | :--- |
+| `node` not recognized | Reinstall Node.js LTS and open a new terminal. |
+| `npm install` fails building `serialport` | Install OS build tools (Windows Build Tools, Linux `build-essential python3 libudev-dev`, macOS `xcode-select --install`) and re-run `npm install`. |
+| Linux `EACCES` opening `/dev/ttyUSB*` | Run `sudo usermod -aG dialout "$USER"` and log out/in. |
+| Can't reach from tablet/phone | Confirm TCP port `3000` is allowed on your LAN firewall and both devices are on the same private subnet. |
+| Device shows `OFFLINE` | Check equipment power, USB cable, and port name in **Settings**. Serial services auto-reconnect automatically when the port returns. |
+| Forgot admin password | Stop the server, delete `config/users.json`, set `ADMIN_DEFAULT_PASSWORD` in `.env` (or watch stdout for the generated password), and start the server. |

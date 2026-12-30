@@ -1,13 +1,16 @@
 # Documentation
 
-The project overview lives in the repo root: **[../README.md](../README.md)**
-(this file was previously a diverging copy of it — see the decisions log in
-`AGENTS.md` / `CLAUDE.md`).
+The main project overview, dashboard screenshot, device configuration guide,
+operator instructions, Antigravity & MCP setup, security statement, and license
+live in the repository root: **[../README.md](../README.md)**.
 
-Guides in this folder:
+Guides and assets in this folder:
 
-- **[INSTALLATION.md](INSTALLATION.md)** — full Windows 11 setup, from Node.js
-  install through running as a service.
+- **[INSTALLATION.md](INSTALLATION.md)** — full Windows, Linux, and macOS (OS X)
+  installation, serial port setup, and boot-service instructions.
 - **[CONFIGURATION.md](CONFIGURATION.md)** — every `config.json` setting
   explained (FlexRadio, serial devices, MQTT, Home Assistant, automation).
-- `CONFIGURATION.pdf` / `CONFIGURATION.docx` — printable exports of the above.
+- **[images/dashboard.png](images/dashboard.png)** — dashboard screenshot
+  embedded in the root README.
+- `CONFIGURATION.pdf` / `CONFIGURATION.docx` — printable exports of the
+  configuration reference.

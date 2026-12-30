@@ -310,7 +310,11 @@ input[type=range] { accent-color: var(--primary); padding: 0; height: 28px; }
 .compass { position: relative; width: 180px; aspect-ratio: 1; height: auto; }
 .compass.lg { width: min(100%, 280px); aspect-ratio: 1; height: auto; }
 .compass svg { width: 100%; height: 100%; display: block; }
-.compass .needle { transition: transform .35s cubic-bezier(.2, .8, .2, 1); transform-origin: 100px 100px; }
+.compass .needle {
+  transform-box: view-box;
+  transform-origin: 100px 100px;
+  transition: transform .35s cubic-bezier(.2, .8, .2, 1);
+}
 .compass-readout { font-size: 28px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .compass-caption { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
 

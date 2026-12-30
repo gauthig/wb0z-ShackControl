@@ -435,7 +435,8 @@
       if (delta < -180) delta += 360;
       needleAngle += delta;
     }
-    document.getElementById('needle').setAttribute('transform', `rotate(${needleAngle} 100 100)`);
+    const needleEl = document.getElementById('needle');
+    if (needleEl) needleEl.style.transform = `rotate(${needleAngle}deg)`;
 
     // Target ghost marker & ROTATING pill
     const targetMarker = document.getElementById('targetMarker');

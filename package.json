@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Standalone web application for controlling a ham radio station (FlexRadio 8600, Palstar LA-1K amp, PST Rotator, Palstar HF-Auto tuner) on Windows 11. Replaces a Node-RED dashboard.",
   "author": "WB0Z Shack Control",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
