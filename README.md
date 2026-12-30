@@ -47,11 +47,10 @@ npm install
 npm start
 ```
 
-Then open **http://localhost:3000** and sign in:
-
-| Username | Password |
-|---|---|
-| `wb0z` | `Jasonar-8806` |
+Then open **http://localhost:3000** and sign in with the admin account (`wb0z`).
+On a fresh install, set `ADMIN_DEFAULT_PASSWORD` in a local `.env` file (see
+`.env.example`) before first run — otherwise `server/setup.js` generates a
+one-time random password and prints it in the startup log.
 
 > ⚠️ Change the admin password immediately from the **Change Password** button.
 
@@ -96,7 +95,7 @@ ham_radio_web_app/
 │   ├── settings.html       # admin settings screen
 │   ├── css/styles.css      # theme-driven styling
 │   └── js/                 # api, login, dashboard, settings, theme, users, azmap
-├── mcp/                    # MCP server exposing status/logs/restart to Claude
+├── mcp/                    # MCP stdio server exposing remote status/logs/health to AI agents
 ├── config/                 # JSON configuration & data
 │   ├── config.template.json
 │   ├── config.json         # generated on first run

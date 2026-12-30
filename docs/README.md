@@ -2,7 +2,7 @@
 
 The project overview lives in the repo root: **[../README.md](../README.md)**
 (this file was previously a diverging copy of it — see the decisions log in
-`CLAUDE.md`).
+`AGENTS.md` / `CLAUDE.md`).
 
 Guides in this folder:
 

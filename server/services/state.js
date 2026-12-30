@@ -1,11 +1,13 @@
 /**
  * state.js - Central live state for every device, plus a tiny event bus.
  *
- * Services (serial/udp/mqtt/flexradio) push updates here via update().
- * The WebSocket layer subscribes via onChange() and broadcasts to clients.
- * The REST API reads the current snapshot via get().
+ * Services (serial/rotator/tuner/mqtt/flexradio/homeassistant) push updates
+ * here via update(). Unchanged fields are diffed out so identical polling
+ * frames do not trigger unnecessary WebSocket broadcasts.
  */
 const EventEmitter = require('events');
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const bus = new EventEmitter();
 bus.setMaxListeners(50);
@@ -33,8 +35,8 @@ const state = {
     meters: {
       swr: 0,
       fwd_power: 0,
-      pa_temp: 0,
-      fan_rpm: 0,
+      pa_temp: null,
+      fan_rpm: null,
       pa_volts: 0,
       pa_current: 0,
       mic_peak: 0,
@@ -86,26 +88,39 @@ const state = {
 };
 
 /**
- * Deep-merge a partial update into a section and emit a change event.
+ * Deep-merge a partial update into a section and emit a change event ONLY for
+ * keys whose values actually changed. Rejects prototype-pollution keys.
  * @param {string} section  e.g. 'flexradio'
  * @param {object} partial  fields to merge
  */
 function update(section, partial) {
+  if (!section || FORBIDDEN_KEYS.has(section) || !partial || typeof partial !== 'object') return;
   if (!state[section]) state[section] = {};
-  deepMerge(state[section], partial);
+  const diff = mergeDiff(state[section], partial);
+  if (!diff) return;
   state.serverTime = Date.now();
-  bus.emit('change', { section, partial });
+  bus.emit('change', { section, partial: diff });
 }
 
-function deepMerge(target, src) {
+function mergeDiff(target, src) {
+  let diff = null;
   for (const k of Object.keys(src)) {
-    if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k])) {
-      if (!target[k] || typeof target[k] !== 'object') target[k] = {};
-      deepMerge(target[k], src[k]);
-    } else {
-      target[k] = src[k];
+    if (FORBIDDEN_KEYS.has(k)) continue;
+    const val = src[k];
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      if (!target[k] || typeof target[k] !== 'object' || Array.isArray(target[k])) target[k] = {};
+      const sub = mergeDiff(target[k], val);
+      if (sub) {
+        if (!diff) diff = {};
+        diff[k] = sub;
+      }
+    } else if (!Object.is(target[k], val)) {
+      target[k] = val;
+      if (!diff) diff = {};
+      diff[k] = val;
     }
   }
+  return diff;
 }
 
 function get() {

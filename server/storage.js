@@ -28,11 +28,24 @@ function readJSON(file, fallback) {
   }
 }
 
-/** Atomic write: write to a temp file then rename over the target. */
+/** Atomic write using a unique temp file with brief retry on Windows EPERM/EBUSY. */
 function writeJSON(file, data) {
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, file);
+  const unique = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
+  const tmp = `${file}.${unique}.tmp`;
+  const payload = JSON.stringify(data, null, 2);
+  fs.writeFileSync(tmp, payload, 'utf8');
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      fs.renameSync(tmp, file);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (err.code !== 'EPERM' && err.code !== 'EBUSY') break;
+    }
+  }
+  try { fs.unlinkSync(tmp); } catch {}
+  throw lastErr;
 }
 
 const store = {
@@ -57,11 +70,17 @@ module.exports = {
   init,
   FILES,
   // Users
-  getUsers: () => store.users.users,
-  findUser: (username) =>
-    store.users.users.find((u) => u.username.toLowerCase() === String(username).toLowerCase()),
+  getUsers: () => (store.users && store.users.users) || [],
+  findUser: (username) => {
+    const list = (store.users && store.users.users) || [];
+    return list.find((u) => u.username.toLowerCase() === String(username).toLowerCase());
+  },
   saveUsers: () => writeJSON(FILES.users, store.users),
-  setUsers: (arr) => { store.users.users = arr; writeJSON(FILES.users, store.users); },
+  setUsers: (arr) => {
+    if (!store.users) store.users = { users: [] };
+    store.users.users = arr;
+    writeJSON(FILES.users, store.users);
+  },
   // Config
   getConfig: () => store.config,
   saveConfig: () => writeJSON(FILES.config, store.config),

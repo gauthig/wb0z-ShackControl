@@ -5,6 +5,9 @@ const express = require('express');
 const router = express.Router();
 const storage = require('../storage');
 const auth = require('../auth');
+const websocket = require('../websocket');
+
+const USERNAME_RE = /^[a-zA-Z0-9_.-]{2,32}$/;
 
 const safe = (u) => ({
   username: u.username,
@@ -24,28 +27,42 @@ router.get('/', (req, res) => {
 });
 
 // POST /api/users  { username, password, role, displayName }
-router.post('/', (req, res) => {
-  const { username, password, role, displayName } = req.body || {};
-  if (!username || !password || !role) {
-    return res.status(400).json({ error: 'username, password and role are required' });
+router.post('/', async (req, res, next) => {
+  try {
+    const rawUser = String((req.body && req.body.username) || '').trim();
+    const password = String((req.body && req.body.password) || '');
+    const role = req.body && req.body.role;
+    const displayName = String((req.body && req.body.displayName) || rawUser).trim().slice(0, 64);
+
+    if (!rawUser || !password || !role) {
+      return res.status(400).json({ error: 'username, password and role are required' });
+    }
+    if (!USERNAME_RE.test(rawUser)) {
+      return res.status(400).json({ error: 'Username must be 2–32 characters (letters, numbers, _, ., -)' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    }
+    if (!auth.ROLES.includes(role)) {
+      return res.status(400).json({ error: `role must be one of: ${auth.ROLES.join(', ')}` });
+    }
+    if (storage.findUser(rawUser)) {
+      return res.status(409).json({ error: 'A user with that username already exists' });
+    }
+    const newUser = {
+      username: rawUser,
+      displayName: displayName || rawUser,
+      role,
+      passwordHash: await auth.hashPassword(password),
+      disabled: false,
+      createdAt: new Date().toISOString()
+    };
+    storage.getUsers().push(newUser);
+    storage.saveUsers();
+    res.status(201).json({ ok: true, user: safe(newUser) });
+  } catch (err) {
+    next(err);
   }
-  if (!auth.ROLES.includes(role)) {
-    return res.status(400).json({ error: `role must be one of: ${auth.ROLES.join(', ')}` });
-  }
-  if (storage.findUser(username)) {
-    return res.status(409).json({ error: 'A user with that username already exists' });
-  }
-  const newUser = {
-    username,
-    displayName: displayName || username,
-    role,
-    passwordHash: auth.hashPassword(password),
-    disabled: false,
-    createdAt: new Date().toISOString()
-  };
-  storage.getUsers().push(newUser);
-  storage.saveUsers();
-  res.status(201).json({ ok: true, user: safe(newUser) });
 });
 
 // PUT /api/users/:username  { role, displayName, disabled }
@@ -53,39 +70,54 @@ router.put('/:username', (req, res) => {
   const user = storage.findUser(req.params.username);
   if (!user) return res.status(404).json({ error: 'User not found' });
   const { role, displayName, disabled } = req.body || {};
+  let disconnectReason = null;
+
   if (role !== undefined) {
     if (!auth.ROLES.includes(role)) return res.status(400).json({ error: 'Invalid role' });
-    // Prevent removing the last admin
     if (user.role === 'admin' && role !== 'admin') {
       const admins = storage.getUsers().filter((u) => u.role === 'admin' && !u.disabled);
       if (admins.length <= 1) return res.status(400).json({ error: 'Cannot demote the last admin' });
     }
+    if (user.role !== role) disconnectReason = 'role';
     user.role = role;
   }
-  if (displayName !== undefined) user.displayName = displayName;
+  if (displayName !== undefined) {
+    user.displayName = String(displayName).trim().slice(0, 64) || user.username;
+  }
   if (disabled !== undefined) {
-    if (disabled && user.role === 'admin') {
+    const nextDisabled = !!disabled;
+    if (nextDisabled && user.username.toLowerCase() === req.user.sub.toLowerCase()) {
+      return res.status(400).json({ error: 'You cannot disable your own account' });
+    }
+    if (nextDisabled && user.role === 'admin') {
       const admins = storage.getUsers().filter((u) => u.role === 'admin' && !u.disabled);
       if (admins.length <= 1) return res.status(400).json({ error: 'Cannot disable the last admin' });
     }
-    user.disabled = !!disabled;
+    if (nextDisabled) disconnectReason = 'revoked';
+    user.disabled = nextDisabled;
   }
   storage.saveUsers();
+  if (disconnectReason) websocket.disconnectUser(user.username, disconnectReason);
   res.json({ ok: true, user: safe(user) });
 });
 
 // POST /api/users/:username/reset-password  { newPassword }
-router.post('/:username/reset-password', (req, res) => {
-  const user = storage.findUser(req.params.username);
-  if (!user) return res.status(404).json({ error: 'User not found' });
-  const { newPassword } = req.body || {};
-  if (!newPassword || newPassword.length < 6) {
-    return res.status(400).json({ error: 'New password must be at least 6 characters' });
+router.post('/:username/reset-password', async (req, res, next) => {
+  try {
+    const user = storage.findUser(req.params.username);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    const newPassword = String((req.body && req.body.newPassword) || '');
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters' });
+    }
+    user.passwordHash = await auth.hashPassword(newPassword);
+    user.passwordChangedAt = new Date().toISOString();
+    storage.saveUsers();
+    websocket.disconnectUser(user.username, 'password');
+    res.json({ ok: true, message: 'Password reset' });
+  } catch (err) {
+    next(err);
   }
-  user.passwordHash = auth.hashPassword(newPassword);
-  user.passwordChangedAt = new Date().toISOString();
-  storage.saveUsers();
-  res.json({ ok: true, message: 'Password reset' });
 });
 
 // DELETE /api/users/:username
@@ -101,6 +133,7 @@ router.delete('/:username', (req, res) => {
     if (admins.length <= 1) return res.status(400).json({ error: 'Cannot delete the last admin' });
   }
   storage.setUsers(users.filter((u) => u !== user));
+  websocket.disconnectUser(user.username, 'revoked');
   res.json({ ok: true });
 });
 

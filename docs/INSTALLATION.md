@@ -106,9 +106,9 @@ On the **first** start the app also creates the default admin account:
 ## 6. Log in
 
 1. On the same PC, open a browser to **http://localhost:3000**.
-2. Sign in with the pre-configured admin account:
-   - **Username:** `wb0z`
-   - **Password:** `Jasonar-8806`
+2. Sign in with the initial admin account:
+   - **Username:** `wb0z` (or `ADMIN_DEFAULT_USER` from `.env`)
+   - **Password:** the `ADMIN_DEFAULT_PASSWORD` you set in `.env`, or the random one-time password printed in the startup console output on first run.
 3. **Change the admin password immediately** using the *Change Password* button in
    the top-right corner.
 

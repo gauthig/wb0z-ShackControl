@@ -1,40 +1,33 @@
 /**
  * serial.js - Palstar LA-1K amplifier control over a serial port (default COM7).
  *
- * Uses the `serialport` npm package. The package is loaded lazily so the app
- * still runs (in simulation mode) on machines where the native module is not
- * installed or no COM port is present.
+ * Uses `serial-helper.js` to lazy-load `serialport` so the app still runs
+ * (in explicit simulation mode) on machines where native bindings are absent.
  *
- * Protocol (from Node-RED extraction):
+ * Protocol (Palstar LA-1K firmware 1.09E, 9600 8N1):
  *   poll:      AR1;\r\n   (poll status, ~1/sec)
  *   operate:   AM1;\r\n
  *   standby:   AM2;\r\n
  *   antenna:   AA{1|2|3};\r\n
- *   frequency: IF{8-digit padded};\r\n
- *   Response is a CSV line; fields are parsed by index.
+ *   Response is a ';'-delimited 15-field record terminated by '\r'.
  */
 const state = require('./state');
+const { loadSerialPort, createReconnectController } = require('./serial-helper');
 
-let SerialPortLib = null;
+const DATA_TIMEOUT_MS = 5000; // mark offline after 5 s of silence
+
 let port = null;
 let pollTimer = null;
 let watchdogTimer = null;
 let cfg = null;
+let running = false;
 let buffer = '';
 let lastLoggedSig = '';
 let lastDataMs = 0;
-const DATA_TIMEOUT_MS = 5000; // mark offline after 5 s of silence
 
-function tryLoadLib() {
-  if (SerialPortLib) return true;
-  try {
-    SerialPortLib = require('serialport').SerialPort;
-    return true;
-  } catch (err) {
-    console.warn('[serial] serialport package not available - amp running in SIMULATION mode.');
-    return false;
-  }
-}
+const reconnect = createReconnectController('serial', () => {
+  if (running && cfg && cfg.enabled) open();
+});
 
 function start(config) {
   cfg = config && config.serial && config.serial.palstar_la1k_amp;
@@ -42,18 +35,26 @@ function start(config) {
     console.log('[serial] Palstar amp disabled in config.');
     return;
   }
-  if (!tryLoadLib()) {
+  const { SerialPort } = loadSerialPort();
+  if (!SerialPort) {
+    console.warn('[serial] serialport package not available — amp running in SIMULATION mode.');
     state.update('amp', { connected: false, status: 'sim' });
     return;
   }
+  running = true;
   open();
 }
 
 function open() {
+  const { SerialPort } = loadSerialPort();
+  if (!SerialPort || !cfg) return;
+  _cleanupTimers();
+  buffer = '';
+
   try {
-    port = new SerialPortLib({
+    port = new SerialPort({
       path: cfg.serial_port,
-      baudRate: cfg.baud_rate || 9600,
+      baudRate: Number(cfg.baud_rate) || 9600,
       dataBits: cfg.data_bits || 8,
       parity: cfg.parity || 'none',
       stopBits: cfg.stop_bits || 1,
@@ -64,28 +65,26 @@ function open() {
       if (err) {
         console.warn(`[serial] Could not open ${cfg.serial_port}: ${err.message}`);
         state.update('amp', { connected: false });
-        scheduleReopen();
+        if (running && cfg && cfg.enabled) reconnect.schedule();
         return;
       }
+      reconnect.reset();
       console.log(`[serial] Opened ${cfg.serial_port} @ ${cfg.baud_rate}`);
       lastDataMs = Date.now();
-      state.update('amp', { connected: true });
+      state.update('amp', { connected: true, status: '' });
       startPolling();
       startWatchdog();
     });
 
     port.on('data', (data) => {
       buffer += data.toString('utf8');
-      // The amp streams a status record terminated by CR (\r). Fields WITHIN
-      // the record are themselves ';'-delimited, so CR/LF is the only record
-      // terminator — never split on ';'.
+      // Record terminator is CR/LF; fields within the record are ';'-delimited.
       let m;
       while ((m = buffer.match(/[\r\n]/))) {
         const line = buffer.slice(0, m.index).trim();
         buffer = buffer.slice(m.index + 1);
         if (line) parseResponse(line);
       }
-      // Runaway guard if no terminator ever arrives.
       if (buffer.length > 500) {
         console.warn('[serial] rx buffer overflow without terminator, clearing:', JSON.stringify(buffer.slice(0, 120)));
         buffer = '';
@@ -93,24 +92,24 @@ function open() {
     });
 
     port.on('close', () => {
-      stopWatchdog();
+      _cleanupTimers();
       state.update('amp', { connected: false });
-      scheduleReopen();
+      if (running && cfg && cfg.enabled) reconnect.schedule();
     });
     port.on('error', (e) => console.warn('[serial] error:', e.message));
   } catch (err) {
     console.warn('[serial] open failed:', err.message);
-    scheduleReopen();
+    if (running && cfg && cfg.enabled) reconnect.schedule();
   }
 }
 
-function scheduleReopen() {
+function _cleanupTimers() {
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  setTimeout(() => { if (cfg && cfg.enabled) open(); }, 5000);
+  if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; }
 }
 
 function startWatchdog() {
-  stopWatchdog();
+  if (watchdogTimer) clearInterval(watchdogTimer);
   watchdogTimer = setInterval(() => {
     const stale = Date.now() - lastDataMs > DATA_TIMEOUT_MS;
     const cur = state.get().amp || {};
@@ -124,14 +123,10 @@ function startWatchdog() {
   }, 1000);
 }
 
-function stopWatchdog() {
-  if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; }
-}
-
 function startPolling() {
   if (pollTimer) clearInterval(pollTimer);
-  const interval = (cfg.protocol.poll_interval_sec || 1) * 1000;
-  pollTimer = setInterval(() => write(cfg.protocol.poll_command), interval);
+  const interval = ((cfg.protocol && cfg.protocol.poll_interval_sec) || 1) * 1000;
+  pollTimer = setInterval(() => write(cfg.protocol && cfg.protocol.poll_command), interval);
 }
 
 /** Ham band name from a frequency in MHz (covers band edges generously). */
@@ -148,124 +143,138 @@ function bandFromMHz(mhz) {
 }
 
 /**
- * Parse the amp's status record. Fields are ';'-delimited (firmware 1.09E):
+ * Pure parser for the LA-1K ';'-delimited 15-field status record (firmware 1.09E):
  *   0  AD14294   "AD" + frequency in kHz   -> 14.294 MHz
- *   1  2         mode echo (1=operate 2=standby)
+ *   1  2         mode echo (1=operate, 2=standby)
  *   2  000       forward power (watts)
- *   3  11        (TBD)
- *   4  1         (TBD)
- *   5  4         (TBD)
- *   6  50        (TBD)
- *   7  001       (TBD)
- *   8  025       temperature (°C)  [best guess — verifying]
- *   9  1023      (TBD — likely a 10-bit ADC reading)
- *   10 0         key status (0=Unkeyed ...)  [best guess — verifying]
- *   11 1         (TBD)
- *   12 1         antenna (1..3)  [best guess — verifying]
+ *   8  025       temperature (°C)
+ *   10 0         key status (0=Unkeyed ...)
+ *   12 1         stays "1" — antenna is NOT read from this record
  *   13 |/-\      activity spinner (ignored)
  *   14 1.09E     firmware version
  */
-function parseResponse(line) {
-  lastDataMs = Date.now();
-  const f = line.split(';').map((s) => s.trim());
-  if (cfg.debug_raw) {
-    // The amp streams ~9 records/sec and field 13 is just an activity spinner
-    // (| / - \) that changes every frame. Log only when something meaningful
-    // changes, otherwise the spinner floods the log buffer in seconds.
-    const sig = f.filter((_, i) => i !== 13).join(';');
-    if (sig !== lastLoggedSig) {
-      console.log(`[serial] rx record (${f.length} fields):`, JSON.stringify(f));
-      lastLoggedSig = sig;
-    }
-  }
-  if (f.length < 13) return;
-  const proto = cfg.protocol;
-
+function parseStatusRecord(line, options = {}) {
+  const f = String(line || '').split(';').map((s) => s.trim());
+  if (f.length < 13) return null;
+  const keyCodes = options.key_status_codes || {};
   const freqMHz = (parseInt(String(f[0]).replace(/\D/g, ''), 10) || 0) / 1000;
   const fwd = parseInt(f[2], 10) || 0;
   const tempC = parseInt(f[8], 10) || 0;
   const keyCode = f[10];
 
-  // NOTE: antenna is NOT taken from the status record. Field 12 stays "1"
-  // regardless of the amp's actual antenna, so reading it here would stomp the
-  // user's selection back to 1 on every poll. The selected antenna is tracked
-  // optimistically in selectAntenna() instead. (If a future capture reveals the
-  // real antenna field, reflect it here.)
   const patch = {
     frequency: freqMHz,
-    // Derive band from frequency for per-band labels.
     band: bandFromMHz(freqMHz),
     fwdPower: fwd,
-    // Amp reports °C; dashboard shows °F. Set temperature_in:"F" to skip.
-    temperature: cfg.temperature_in === 'F' ? tempC : Math.round(tempC * 9 / 5 + 32),
-    keyStatus: proto.key_status_codes[keyCode] || 'Unkeyed'
+    temperature: options.temperature_in === 'F' ? tempC : Math.round((tempC * 9) / 5 + 32),
+    keyStatus: keyCodes[keyCode] || 'Unkeyed'
   };
-  state.update('amp', patch);
+  // Sync front-panel or fault-induced mode changes from field 1 (1=operate, 2=standby).
+  if (f[1] === '1') patch.mode = 'operate';
+  else if (f[1] === '2') patch.mode = 'standby';
+
+  return { fields: f, patch };
+}
+
+function parseResponse(line) {
+  lastDataMs = Date.now();
+  const proto = (cfg && cfg.protocol) || {};
+  const parsed = parseStatusRecord(line, {
+    key_status_codes: proto.key_status_codes,
+    temperature_in: cfg && cfg.temperature_in
+  });
+  if (!parsed) return;
+
+  if (cfg && cfg.debug_raw) {
+    const sig = parsed.fields.filter((_, i) => i !== 13).join(';');
+    if (sig !== lastLoggedSig) {
+      console.log(`[serial] rx record (${parsed.fields.length} fields):`, JSON.stringify(parsed.fields));
+      lastLoggedSig = sig;
+    }
+  }
+  state.update('amp', parsed.patch);
 }
 
 function write(command) {
-  if (port && port.isOpen) {
+  if (port && port.isOpen && command) {
     port.write(command);
+    return true;
   }
+  return false;
+}
+
+function _isControllable() {
+  const cur = state.get().amp || {};
+  return cur.status === 'sim' || !!(port && port.isOpen && cur.connected);
 }
 
 /* ---- Public control API (called by REST routes) ---- */
 function setMode(mode) {
+  const m = mode === 'operate' ? 'operate' : 'standby';
+  if (!_isControllable()) {
+    return { ok: false, offline: true, error: 'Palstar LA-1K Amp is offline — check Amp Power or COM7.' };
+  }
   const proto = cfg && cfg.protocol;
-  if (mode === 'operate') { write(proto && proto.operate_command); state.update('amp', { mode: 'operate' }); }
-  else { write(proto && proto.standby_command); state.update('amp', { mode: 'standby' }); }
-  return state.get().amp.mode;
+  if (state.get().amp.status !== 'sim') {
+    write(m === 'operate' ? (proto && proto.operate_command) : (proto && proto.standby_command));
+  }
+  state.update('amp', { mode: m });
+  return { ok: true, mode: m };
 }
 
 function selectAntenna(n) {
-  const proto = cfg && cfg.protocol;
-  if (proto && proto.antenna_select_command) {
-    write(proto.antenna_select_command.replace('{n}', String(n)));
+  const ant = Number(n);
+  if (!Number.isInteger(ant) || ant < 1 || ant > 3) {
+    return { ok: false, error: 'antenna must be 1, 2, or 3' };
   }
-  state.update('amp', { antenna: Number(n) });
-  return n;
+  if (!_isControllable()) {
+    return { ok: false, offline: true, error: 'Palstar LA-1K Amp is offline — check Amp Power or COM7.' };
+  }
+  const proto = cfg && cfg.protocol;
+  if (state.get().amp.status !== 'sim' && proto && proto.antenna_select_command) {
+    write(proto.antenna_select_command.replace('{n}', String(ant)));
+  }
+  state.update('amp', { antenna: ant });
+  return { ok: true, antenna: ant };
 }
 
-/**
- * Send the operating frequency so the amp can pre-select the band filter before
- * TX (the amp is otherwise RF-sensing and only learns the band on first key-up).
- * The command template supports {freq_khz}, {freq_mhz} and {freq_padded_8}.
- */
 function setFrequency(khz) {
   const proto = cfg && cfg.protocol;
   if (!proto || !proto.frequency_command) return;
   const k = Math.round(khz);
-  if (!k || k <= 0) return;
+  if (!Number.isFinite(k) || k <= 0) return;
   const cmd = proto.frequency_command
     .replace('{freq_khz}', String(k))
-    .replace('{freq_padded_8}', String(k).padStart(8, '0'))
+    .replace('{freq_mhz}', (k / 1000).toFixed(3))
     .replace('{freq_hz_11}', String(k * 1000).padStart(11, '0'))
-    .replace('{freq_mhz}', (k / 1000).toFixed(3));
-  if (cfg.debug_raw) console.log('[serial] tx freq:', JSON.stringify(cmd));
+    .replace('{freq_padded_8}', String(k).padStart(8, '0'));
   write(cmd);
-  lastSentKHz = k;
 }
 
-/**
- * Called by the FlexRadio service when the active-slice frequency changes.
- * Debounced (the VFO streams updates while spinning) and deduped at kHz so the
- * amp only hears real band moves. Disabled unless serial.send_frequency is set.
- */
-let lastSentKHz = 0;
+let lastFreqKHz = 0;
 let freqDebounce = null;
 function notifyFrequencyMHz(mhz) {
-  if (!cfg || !cfg.send_frequency) return;
-  const khz = Math.round(Number(mhz) * 1000);
-  if (!khz || khz <= 0 || khz === lastSentKHz) return;
+  if (!cfg || !cfg.enabled || !cfg.send_frequency) return;
+  if (!port || !port.isOpen) return;
+  const kHz = Math.round(Number(mhz) * 1000);
+  if (!Number.isFinite(kHz) || kHz <= 0 || kHz === lastFreqKHz) return;
   if (freqDebounce) clearTimeout(freqDebounce);
-  freqDebounce = setTimeout(() => setFrequency(khz), 400);
+  freqDebounce = setTimeout(() => {
+    freqDebounce = null;
+    lastFreqKHz = kHz;
+    setFrequency(kHz);
+  }, 400);
 }
 
 function stop() {
-  if (pollTimer) clearInterval(pollTimer);
-  stopWatchdog();
-  if (freqDebounce) clearTimeout(freqDebounce);
-  if (port && port.isOpen) port.close();
+  running = false;
+  reconnect.cancel();
+  _cleanupTimers();
+  if (freqDebounce) { clearTimeout(freqDebounce); freqDebounce = null; }
+  if (port && port.isOpen) try { port.close(); } catch {}
 }
 
-module.exports = { start, stop, setMode, selectAntenna, setFrequency, notifyFrequencyMHz };
+module.exports = {
+  start, stop, setMode, selectAntenna, setFrequency, notifyFrequencyMHz,
+  bandFromMHz, parseStatusRecord
+};

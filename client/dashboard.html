@@ -8,271 +8,401 @@
 </head>
 <body>
   <!-- Top bar -->
-  <div class="topbar">
-    <span class="title">📡 <span class="callsign" id="callsign">WB0Z</span> <span id="siteName">Shack Control</span></span>
-    <span class="pill"><span class="conn-dot" id="wsDot"></span> <span id="wsState">connecting…</span></span>
+  <header class="topbar">
+    <h1 class="title">
+      <span aria-hidden="true">📡</span>
+      <span class="callsign" id="callsign">WB0Z</span>
+      <span id="siteName">Shack Control</span>
+    </h1>
+    <span class="pill" aria-live="polite">
+      <span class="conn-dot warn" id="wsDot" aria-hidden="true"></span>
+      <span id="wsState">connecting…</span>
+    </span>
     <div class="spacer"></div>
-    <span class="role-badge" id="roleBadge">—</span>
-    <span class="pill" id="userName">—</span>
-    <button class="btn sm" id="pwBtn">Change Password</button>
-    <button class="btn sm" id="logoutBtn">Logout</button>
-  </div>
-
-  <!-- Tabs -->
-  <div class="nav-tabs">
-    <button data-tab="dash" class="active">Dashboard</button>
-    <button data-tab="theme">Appearance</button>
-    <button data-tab="users" id="usersTab" style="display:none">Users</button>
-    <button id="settingsTab" style="display:none" onclick="location.href='/settings'">Settings</button>
-  </div>
-
-  <!-- ============ DASHBOARD TAB ============ -->
-  <div class="container tab-pane" id="tab-dash">
-    <div class="grid">
-
-      <!-- Power -->
-      <div class="card span-3">
-        <h3>⚡ Power <span class="tag off" id="haSyncTag" style="margin-left:auto" title="Home Assistant state sync">HA —</span></h3>
-        <div class="kv"><span class="k">13.8V Supply</span><span class="v"><span class="tag off" id="psTag">OFF</span></span></div>
-        <div class="kv"><span class="k">FlexRadio 8600</span><span class="v"><span class="tag off" id="radioTag">OFF</span></span></div>
-        <div class="kv"><span class="k">LA-1K Amp</span><span class="v"><span class="tag off" id="ampPwrTag">OFF</span></span></div>
-        <div class="controls col">
-          <button class="btn ctl" data-act="power" data-dev="supply">Toggle 13.8V Supply</button>
-          <button class="btn ctl" data-act="power" data-dev="radio">Toggle Radio Relay</button>
-          <button class="btn ctl" data-act="power" data-dev="amp">Toggle Amp Power</button>
-        </div>
-        <div class="muted" id="haSyncNote" style="font-size:11px;margin-top:8px">Reflects live Home Assistant device state.</div>
-        <div class="viewonly-note hidden" data-vo>View-only — controls disabled.</div>
-      </div>
-
-      <!-- FlexRadio -->
-      <div class="card span-3">
-        <h3>📻 FlexRadio</h3>
-        <div id="sliceRow" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <!-- slices A-B rendered by JS -->
-        </div>
-        <div style="margin-top:12px">
-          <div class="kv"><span class="k">Temp</span><span class="v" id="flex_temp">—</span></div>
-          <div class="kv"><span class="k">Fan Speed</span><span class="v" id="flex_fan">—</span></div>
-          <div class="kv"><span class="k">RX Filter (Lo / Hi)</span><span class="v" id="flex_rx_bw">—</span></div>
-          <div class="kv"><span class="k">TX Filter (Lo / Hi)</span><span class="v" id="flex_tx_bw">—</span></div>
-          <div class="kv"><span class="k">APD</span><span class="v"><button class="tag-btn off" id="flex_apd" data-act="apd" title="Adaptive Pre-Distortion — click to toggle">—</button></span></div>
-        </div>
-      </div>
-
-      <!-- Rotator -->
-      <div class="card span-6">
-        <h3>🧭 Antenna Rotator <span class="tag off" id="rotConn" style="margin-left:auto">OFFLINE</span></h3>
-        <div class="row">
-          <div class="compass-wrap" style="flex:0 0 auto">
-            <div class="compass lg">
-              <svg viewBox="0 0 200 200">
-                <!-- Compass ring -->
-                <circle cx="100" cy="100" r="92" fill="none" stroke="var(--border)" stroke-width="2"/>
-                <circle cx="100" cy="100" r="78" fill="var(--surface2)" stroke="var(--border)" stroke-width="1"/>
-                <!-- Azimuthal-equidistant world map centered on Apple Valley, CA.
-                     Path data is injected from /js/azmap.js (Natural Earth coastlines). -->
-                <path id="azMap" fill="none" stroke="var(--text-muted)" stroke-opacity="0.5" stroke-width="0.6"/>
-                <!-- Cardinal labels -->
-                <text x="100" y="24"  text-anchor="middle" fill="var(--text-muted)" font-size="12">N</text>
-                <text x="180" y="105" text-anchor="middle" fill="var(--text-muted)" font-size="12">E</text>
-                <text x="100" y="188" text-anchor="middle" fill="var(--text-muted)" font-size="12">S</text>
-                <text x="20"  y="105" text-anchor="middle" fill="var(--text-muted)" font-size="12">W</text>
-                <!--
-                  HexBeam beam pattern — rotated by current azimuth via JS.
-                  At 0° the beam points North (up). Geometry at 0°:
-                    Centre tip : (100,  8)   r≈92 along N
-                    Left  edge : ( 35, 35)   r=92 at −45° from N
-                    Right edge : (165, 35)   r=92 at +45° from N
-                    Sector arc : large-arc=0, sweep=1 (clockwise, 90°)
-                -->
-                <g id="needle">
-                  <!-- Filled beam sector (translucent) -->
-                  <path d="M 100 100 L 35 35 A 92 92 0 0 1 165 35 Z"
-                        fill="var(--primary)" fill-opacity="0.18"/>
-                  <!-- Left beam-edge leg (−45°) -->
-                  <line x1="100" y1="100" x2="35" y2="35"
-                        stroke="var(--primary)" stroke-width="1.5" stroke-opacity="0.7"/>
-                  <!-- Right beam-edge leg (+45°) -->
-                  <line x1="100" y1="100" x2="165" y2="35"
-                        stroke="var(--primary)" stroke-width="1.5" stroke-opacity="0.7"/>
-                  <!-- Centre beam line (exact heading) — solid, slightly thicker -->
-                  <line x1="100" y1="100" x2="100" y2="10"
-                        stroke="var(--primary)" stroke-width="2.5"/>
-                  <!-- Arrowhead at beam tip -->
-                  <polygon points="100,6 105,18 95,18" fill="var(--primary)"/>
-                </g>
-                <!-- Centre pivot dot = QTH (Apple Valley, CA) -->
-                <circle cx="100" cy="100" r="4" fill="var(--accent)"/>
-              </svg>
-            </div>
-            <div class="compass-readout"><span id="azReadout">0</span>°</div>
-          </div>
-          <div>
-            <label>Preset Heading</label>
-            <select class="ctl" id="rotPreset" data-act="rotpreset"></select>
-            <div class="slider-row" style="margin-top:10px">
-              <input class="ctl" id="azInput" type="number" min="0" max="360" value="0" />
-              <button class="btn primary ctl sm" data-act="rotset">Go</button>
-              <button class="btn danger ctl sm" data-act="rotstop">Stop</button>
-            </div>
-            <label style="margin-top:10px">Manual Jog</label>
-            <div class="btn-group">
-              <button class="btn ctl" id="jogCCWBtn" data-jog="ccw"
-                      style="user-select:none;-webkit-user-select:none"
-                      title="Hold to rotate CCW — releases automatically at 0°">◀ CCW</button>
-              <button class="btn ctl" id="jogCWBtn"  data-jog="cw"
-                      style="user-select:none;-webkit-user-select:none"
-                      title="Hold to rotate CW — releases automatically at 360°">CW ▶</button>
-            </div>
-            <div class="viewonly-note hidden" data-vo>View-only — controls disabled.</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Palstar Amp -->
-      <div class="card span-6">
-        <h3>🔊 Palstar LA-1K Amp <span class="tag off" id="ampConn" style="margin-left:auto">OFFLINE</span></h3>
-        <div class="row">
-          <div>
-            <div class="kv"><span class="k">Mode</span><span class="v"><span class="tag off" id="ampMode">STANDBY</span></span></div>
-            <div class="kv"><span class="k">Frequency</span><span class="v" id="ampFreq">—</span></div>
-            <div class="kv"><span class="k">Band</span><span class="v" id="ampBand">—</span></div>
-            <div class="kv"><span class="k">Key</span><span class="v" id="ampKey">Unkeyed</span></div>
-          </div>
-          <div>
-            <div class="gauge"><div class="lbl"><span>FWD Power</span><b id="g_ampfwd">0</b></div><div class="track"><div class="fill" id="gf_ampfwd"></div></div></div>
-            <div class="gauge"><div class="lbl"><span>Temperature</span><b id="g_amptemp">0</b></div><div class="track"><div class="fill danger" id="gf_amptemp"></div></div></div>
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <label>Operate / Standby</label>
-            <div class="btn-group">
-              <button class="ctl" data-act="ampmode" data-mode="standby" id="ampStandbyBtn">Standby</button>
-              <button class="ctl" data-act="ampmode" data-mode="operate" id="ampOperateBtn">Operate</button>
-            </div>
-          </div>
-          <div>
-            <label>Antenna Selection</label>
-            <div class="btn-group" id="ampAntGroup"></div>
-          </div>
-        </div>
-        <div class="viewonly-note hidden" data-vo>View-only — controls disabled.</div>
-      </div>
-
-      <!-- Palstar Tuner -->
-      <div class="card span-6">
-        <h3>📶 Palstar HF-Auto Tuner <span class="tag off" id="tunConn" style="margin-left:auto">OFFLINE</span></h3>
-        <div class="row">
-          <div>
-            <div class="kv"><span class="k">Mode</span><span class="v"><span class="tag off" id="tunMode">BYPASS</span></span></div>
-            <div class="kv"><span class="k">Frequency</span><span class="v" id="tunFreq">—</span></div>
-            <div class="kv"><span class="k">Capacitance</span><span class="v" id="tunCap">—</span></div>
-            <div class="kv"><span class="k">Inductance</span><span class="v" id="tunInd">—</span></div>
-          </div>
-          <div>
-            <div class="gauge"><div class="lbl"><span>SWR</span><b id="g_tswr">0</b></div><div class="track"><div class="fill accent" id="gf_tswr"></div></div></div>
-            <div class="gauge"><div class="lbl"><span>TX Watts</span><b id="g_tpwr">0</b></div><div class="track"><div class="fill" id="gf_tpwr"></div></div></div>
-            <div class="gauge"><div class="lbl"><span>Peak Power</span><b id="g_tpeak">0</b></div><div class="track"><div class="fill" id="gf_tpeak"></div></div></div>
-          </div>
-        </div>
-        <div class="row">
-          <div>
-            <label>Tuner Mode <span style="font-weight:normal;opacity:.6">(Manual is front-panel only)</span></label>
-            <div class="btn-group" id="tunModeGroup">
-              <button class="ctl" data-act="tunmode" data-mode="BYPASS">Bypass</button>
-              <button class="ctl" data-act="tunmode" data-mode="AUTO">Auto</button>
-            </div>
-          </div>
-          <div>
-            <label>Antenna Selection</label>
-            <div class="btn-group" id="tunAntGroup"></div>
-          </div>
-        </div>
-        <div class="viewonly-note hidden" data-vo>View-only — controls disabled.</div>
-      </div>
-
+    <div class="topbar-actions">
+      <span class="role-badge" id="roleBadge">—</span>
+      <span class="pill" id="userName">—</span>
+      <button type="button" class="btn sm" id="pwBtn">Change Password</button>
+      <button type="button" class="btn sm" id="logoutBtn">Logout</button>
     </div>
-  </div>
+  </header>
 
-  <!-- ============ THEME TAB ============ -->
-  <div class="container tab-pane hidden" id="tab-theme">
-    <div class="grid">
-      <div class="card span-4">
-        <h3>🎨 Saved Themes</h3>
-        <div id="themeList"></div>
+  <!-- Primary Navigation -->
+  <nav class="nav-tabs" role="tablist" aria-label="Station sections">
+    <button type="button" role="tab" id="tabBtn-dash" data-tab="dash" aria-selected="true" aria-controls="tab-dash" class="active">Dashboard</button>
+    <button type="button" role="tab" id="tabBtn-theme" data-tab="theme" aria-selected="false" aria-controls="tab-theme">Appearance</button>
+    <button type="button" role="tab" id="tabBtn-users" data-tab="users" aria-selected="false" aria-controls="tab-users" class="hidden">Users</button>
+    <a class="nav-link hidden" id="settingsTab" href="/settings">Settings</a>
+  </nav>
+
+  <main>
+    <!-- Global status banners -->
+    <div class="container" style="padding-bottom:0">
+      <div class="alert-banner danger hidden" id="wsOfflineBanner" role="alert" aria-live="assertive">
+        <span>Connection to server lost — telemetry may be stale. Controls are paused while reconnecting…</span>
       </div>
-      <div class="card span-8">
-        <h3>Customize Palette</h3>
-        <div class="row">
-          <div style="flex:2">
-            <label>Theme name</label>
-            <input id="themeName" placeholder="My Theme" />
-            <label>Theme id (no spaces)</label>
-            <input id="themeId" placeholder="my-theme" />
+      <div class="alert-banner warn hidden" id="viewOnlyBanner" role="status">
+        <span>View-Only Account — station controls are disabled. You can still choose a personal browser theme under Appearance.</span>
+      </div>
+    </div>
+
+    <!-- ============ DASHBOARD TAB ============ -->
+    <section class="container tab-pane" id="tab-dash" role="tabpanel" aria-labelledby="tabBtn-dash">
+      <div class="grid">
+
+        <!-- Power -->
+        <section class="card span-3" aria-labelledby="cardPowerTitle">
+          <h2 id="cardPowerTitle">
+            <span aria-hidden="true">⚡</span> Power
+            <span class="card-header-badges">
+              <span class="tag neutral" id="haSyncTag" title="Home Assistant state sync">HA —</span>
+            </span>
+          </h2>
+          <div class="kv"><span class="k">13.8V Supply</span><span class="v"><span class="tag neutral" id="psTag">—</span></span></div>
+          <div class="kv"><span class="k">FlexRadio 8600</span><span class="v"><span class="tag neutral" id="radioTag">—</span></span></div>
+          <div class="kv"><span class="k">LA-1K Amp</span><span class="v"><span class="tag neutral" id="ampPwrTag">—</span></span></div>
+          <hr class="card-divider" />
+          <div class="controls col">
+            <button type="button" class="btn ctl" id="pwrBtnSupply" data-act="power" data-dev="supply">Turn 13.8V Supply ON</button>
+            <button type="button" class="btn ctl" id="pwrBtnRadio" data-act="power" data-dev="radio">Turn Radio Relay ON</button>
+            <button type="button" class="btn ctl" id="pwrBtnAmp" data-act="power" data-dev="amp">Turn Amp Power ON</button>
+          </div>
+          <div class="field-hint" id="haSyncNote" aria-live="polite">Loading Home Assistant state…</div>
+        </section>
+
+        <!-- FlexRadio -->
+        <section class="card span-3" aria-labelledby="cardFlexTitle">
+          <h2 id="cardFlexTitle">
+            <span aria-hidden="true">📻</span> FlexRadio
+            <span class="card-header-badges">
+              <span class="tag neutral" id="flexTxTag">RX</span>
+              <span class="tag danger" id="flexConn">OFFLINE</span>
+            </span>
+          </h2>
+          <div class="slice-grid" id="sliceRow">
+            <!-- slices A-B rendered by JS -->
+          </div>
+          <div style="margin-top:12px">
+            <div class="kv"><span class="k">PA Temp</span><span class="v" id="flex_temp">—</span></div>
+            <div class="kv"><span class="k">Fan Speed</span><span class="v" id="flex_fan">—</span></div>
+            <div class="kv"><span class="k">RX Filter</span><span class="v" id="flex_rx_bw">—</span></div>
+            <div class="kv"><span class="k">TX Filter</span><span class="v" id="flex_tx_bw">—</span></div>
+            <div class="kv">
+              <span class="k" title="Adaptive Pre-Distortion — improves transmitter linearity">APD (Linearity)</span>
+              <span class="v">
+                <button type="button" class="tag-btn ctl off" id="flex_apd" data-act="apd" aria-pressed="false" title="Adaptive Pre-Distortion — click to toggle">—</button>
+              </span>
+            </div>
+          </div>
+          <hr class="card-divider" />
+          <div class="rf-slider-wrap">
+            <div class="field-head" style="margin-top:0">
+              <label for="flexRfSlider">RF Drive Power</label>
+              <b id="flexRfVal" style="font-variant-numeric:tabular-nums">— W</b>
+            </div>
+            <input type="range" class="ctl" id="flexRfSlider" min="0" max="100" step="1" value="0" aria-label="FlexRadio RF Drive Power in watts" />
+            <div class="rf-cap-note hidden" id="flexRfCapNote">Drive capped at 50 W (Amp Operate)</div>
+          </div>
+          <div class="card-offline-note hidden" id="flexOfflineNote">FlexRadio offline — controls unavailable.</div>
+        </section>
+
+        <!-- Rotator -->
+        <section class="card span-6" aria-labelledby="cardRotTitle">
+          <h2 id="cardRotTitle">
+            <span aria-hidden="true">🧭</span> Antenna Rotator
+            <span class="card-header-badges">
+              <span class="tag warn hidden" id="rotMovingTag">ROTATING…</span>
+              <span class="tag danger" id="rotConn">OFFLINE</span>
+            </span>
+          </h2>
+          <div class="row">
+            <div class="compass-wrap" style="flex:0 0 auto">
+              <div class="compass lg">
+                <svg viewBox="0 0 200 200" id="compassSvg" role="img" aria-label="Antenna heading 0 degrees">
+                  <circle cx="100" cy="100" r="92" fill="none" stroke="var(--border)" stroke-width="2" />
+                  <circle cx="100" cy="100" r="78" fill="var(--surface2)" stroke="var(--border)" stroke-width="1" />
+                  <!-- 30° degree ticks rendered by JS -->
+                  <g id="compassTicks"></g>
+                  <!-- Azimuthal-equidistant world map centered on Apple Valley, CA -->
+                  <path id="azMap" fill="none" stroke="var(--text-muted)" stroke-opacity="0.5" stroke-width="0.6" />
+                  <!-- Cardinal labels -->
+                  <text x="100" y="24" text-anchor="middle" fill="var(--text-muted)" font-size="12" font-weight="700">N</text>
+                  <text x="180" y="105" text-anchor="middle" fill="var(--text-muted)" font-size="12" font-weight="700">E</text>
+                  <text x="100" y="188" text-anchor="middle" fill="var(--text-muted)" font-size="12" font-weight="700">S</text>
+                  <text x="20" y="105" text-anchor="middle" fill="var(--text-muted)" font-size="12" font-weight="700">W</text>
+                  <!-- Target heading ghost line (shown while slewing to a target) -->
+                  <g id="targetMarker" class="hidden">
+                    <line x1="100" y1="100" x2="100" y2="12" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3" />
+                    <circle cx="100" cy="12" r="4" fill="var(--accent)" />
+                  </g>
+                  <!-- HexBeam 90° beam pattern -->
+                  <g id="needle" class="needle">
+                    <path d="M 100 100 L 35 35 A 92 92 0 0 1 165 35 Z" fill="var(--primary)" fill-opacity="0.18" />
+                    <line x1="100" y1="100" x2="35" y2="35" stroke="var(--primary)" stroke-width="1.5" stroke-opacity="0.7" />
+                    <line x1="100" y1="100" x2="165" y2="35" stroke="var(--primary)" stroke-width="1.5" stroke-opacity="0.7" />
+                    <line x1="100" y1="100" x2="100" y2="10" stroke="var(--primary)" stroke-width="2.5" />
+                    <polygon points="100,6 105,18 95,18" fill="var(--primary)" />
+                  </g>
+                  <circle cx="100" cy="100" r="4" fill="var(--accent)" />
+                </svg>
+              </div>
+              <div class="compass-readout"><span id="azReadout">0</span>°</div>
+              <div class="compass-caption" id="rotTargetCaption">QTH: Apple Valley, CA · 90° beamwidth</div>
+            </div>
+            <div>
+              <label for="rotPreset">Preset Heading</label>
+              <select class="ctl" id="rotPreset" data-act="rotpreset"></select>
+
+              <label for="azInput">Target Azimuth (0–360°)</label>
+              <div class="slider-row">
+                <input class="ctl" id="azInput" type="number" min="0" max="360" step="1" value="0" />
+                <button type="button" class="btn primary ctl sm" id="rotGoBtn" data-act="rotset">Go</button>
+                <button type="button" class="btn danger ctl sm" id="rotStopBtn" data-act="rotstop">Stop</button>
+              </div>
+
+              <label id="jogLabel">Manual Jog (Press &amp; Hold)</label>
+              <div class="btn-group" role="group" aria-labelledby="jogLabel">
+                <button type="button" class="btn ctl jog-btn" id="jogCCWBtn" data-jog="ccw" aria-pressed="false">◀ Left (CCW)</button>
+                <button type="button" class="btn ctl jog-btn" id="jogCWBtn" data-jog="cw" aria-pressed="false">Right (CW) ▶</button>
+              </div>
+              <div class="field-hint">Hold to rotate — stops immediately on release or at 0° / 360° limit.</div>
+              <div class="card-offline-note hidden" id="rotOfflineNote">Rotator offline — check COM5 or ERC-Mini controller.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Palstar LA-1K Amp -->
+        <section class="card span-6" aria-labelledby="cardAmpTitle">
+          <h2 id="cardAmpTitle">
+            <span aria-hidden="true">🔊</span> Palstar LA-1K Amp
+            <span class="card-header-badges">
+              <span class="tag danger" id="ampConn">OFFLINE</span>
+            </span>
+          </h2>
+          <div class="row">
+            <div>
+              <div class="kv"><span class="k">Mode</span><span class="v"><span class="tag neutral" id="ampMode">—</span></span></div>
+              <div class="kv"><span class="k">Frequency</span><span class="v" id="ampFreq">—</span></div>
+              <div class="kv"><span class="k">Band</span><span class="v" id="ampBand">—</span></div>
+              <div class="kv"><span class="k">Key Status</span><span class="v" id="ampKey">—</span></div>
+            </div>
+            <div>
+              <div class="gauge"><div class="lbl"><span>FWD Power</span><b id="g_ampfwd">0 W / 1500 W</b></div><div class="track"><div class="fill" id="gf_ampfwd"></div></div></div>
+              <div class="gauge"><div class="lbl"><span>Temperature</span><b id="g_amptemp">— °F</b></div><div class="track"><div class="fill ok" id="gf_amptemp"></div></div></div>
+            </div>
+          </div>
+          <hr class="card-divider" />
+          <div class="row">
+            <div>
+              <label id="ampModeLabel">Operate / Standby</label>
+              <div class="btn-group" role="group" aria-labelledby="ampModeLabel">
+                <button type="button" class="btn ctl" data-act="ampmode" data-mode="standby" id="ampStandbyBtn" aria-pressed="false">Standby</button>
+                <button type="button" class="btn ctl" data-act="ampmode" data-mode="operate" id="ampOperateBtn" aria-pressed="false">Operate</button>
+              </div>
+            </div>
+            <div>
+              <label id="ampAntLabel">Antenna Selection</label>
+              <div class="btn-group" id="ampAntGroup" role="group" aria-labelledby="ampAntLabel"></div>
+              <div class="field-hint">Last commanded — front-panel changes are not reported by the LA-1K.</div>
+            </div>
+          </div>
+          <div class="card-offline-note hidden" id="ampOfflineNote">LA-1K offline — turn on Amp Power or check COM7.</div>
+        </section>
+
+        <!-- Palstar HF-Auto Tuner -->
+        <section class="card span-6" aria-labelledby="cardTunTitle">
+          <h2 id="cardTunTitle">
+            <span aria-hidden="true">📶</span> Palstar HF-Auto Tuner
+            <span class="card-header-badges">
+              <span class="tag danger" id="tunConn">OFFLINE</span>
+            </span>
+          </h2>
+          <div class="row">
+            <div>
+              <div class="kv"><span class="k">Mode</span><span class="v"><span class="tag neutral" id="tunMode">—</span></span></div>
+              <div class="kv"><span class="k">Frequency</span><span class="v" id="tunFreq">—</span></div>
+              <div class="kv"><span class="k">Capacitance (step)</span><span class="v" id="tunCap">—</span></div>
+              <div class="kv"><span class="k">Inductance (step)</span><span class="v" id="tunInd">—</span></div>
+            </div>
+            <div>
+              <div class="gauge"><div class="lbl"><span>SWR (1.0–5.0+)</span><b id="g_tswr">—</b></div><div class="track"><div class="fill ok" id="gf_tswr"></div></div></div>
+              <div class="gauge"><div class="lbl"><span>TX Watts</span><b id="g_tpwr">0 W</b></div><div class="track"><div class="fill" id="gf_tpwr"></div></div></div>
+              <div class="gauge"><div class="lbl"><span>Peak Power</span><b id="g_tpeak">0 W</b></div><div class="track"><div class="fill accent" id="gf_tpeak"></div></div></div>
+            </div>
+          </div>
+          <hr class="card-divider" />
+          <div class="row">
+            <div>
+              <label id="tunModeLabel">Tuner Mode <span class="muted">(Manual is front-panel only)</span></label>
+              <div class="btn-group" id="tunModeGroup" role="group" aria-labelledby="tunModeLabel">
+                <button type="button" class="btn ctl" data-act="tunmode" data-mode="BYPASS" aria-pressed="false">Bypass</button>
+                <button type="button" class="btn ctl" data-act="tunmode" data-mode="AUTO" aria-pressed="false">Auto</button>
+              </div>
+            </div>
+            <div>
+              <label id="tunAntLabel">Antenna Selection</label>
+              <div class="btn-group" id="tunAntGroup" role="group" aria-labelledby="tunAntLabel"></div>
+            </div>
+          </div>
+          <div class="card-offline-note hidden" id="tunOfflineNote">HF-Auto offline — check tuner power or COM4.</div>
+        </section>
+
+      </div>
+    </section>
+
+    <!-- ============ APPEARANCE TAB ============ -->
+    <section class="container tab-pane hidden" id="tab-theme" role="tabpanel" aria-labelledby="tabBtn-theme">
+      <div class="grid">
+        <section class="card span-4" aria-labelledby="savedThemesTitle">
+          <h2 id="savedThemesTitle">
+            <span aria-hidden="true">🎨</span> Saved Themes
+            <span class="card-header-badges">
+              <button type="button" class="btn sm hidden" id="useDefaultThemeBtn">Use Station Default</button>
+            </span>
+          </h2>
+          <p class="field-hint" style="margin-top:0;margin-bottom:12px" id="themeScopeHint">
+            Choose a personal theme for this browser, or (Admins) set the station-wide default.
+          </p>
+          <div id="themeList"></div>
+        </section>
+
+        <section class="card span-8" aria-labelledby="customizePaletteTitle">
+          <h2 id="customizePaletteTitle">Customize Station Palette</h2>
+          <div class="alert-banner info hidden" id="themeAdminOnlyNote" role="status">
+            <span>Only administrators can create, edit, or change the station-wide default theme. Use "Use on This Browser" on the left for your own device.</span>
+          </div>
+          <div id="themeEditorWrap">
+            <div class="row">
+              <div>
+                <label for="themeName">Theme Name</label>
+                <input id="themeName" placeholder="My Theme" />
+              </div>
+              <div>
+                <label for="themeId">Theme ID (lowercase, hyphens only)</label>
+                <input id="themeId" placeholder="my-theme" />
+              </div>
+            </div>
             <div class="swatches" id="colorEditor" style="margin-top:14px"></div>
             <div class="controls" style="margin-top:16px">
-              <button class="btn primary" id="saveThemeBtn">Save & Apply</button>
-              <button class="btn" id="resetEditorBtn">Reset Editor</button>
+              <button type="button" class="btn primary" id="saveThemeBtn">Save &amp; Set as Station Default</button>
+              <button type="button" class="btn" id="copyThemeBtn">Save as New Copy</button>
+              <button type="button" class="btn" id="resetEditorBtn">Reset Preview</button>
             </div>
-            <div class="ok-msg" id="themeMsg"></div>
+            <div class="ok-msg" id="themeMsg" aria-live="polite"></div>
           </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ============ USERS TAB (admin) ============ -->
+    <section class="container tab-pane hidden" id="tab-users" role="tabpanel" aria-labelledby="tabBtn-users">
+      <div class="card span-12">
+        <h2>
+          <span aria-hidden="true">👥</span> User Management
+          <span class="card-header-badges">
+            <button type="button" class="btn primary sm" id="addUserBtn">+ Add User</button>
+          </span>
+        </h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Display Name</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Last Login</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="userTable"></tbody>
+          </table>
         </div>
       </div>
-    </div>
-  </div>
-
-  <!-- ============ USERS TAB (admin) ============ -->
-  <div class="container tab-pane hidden" id="tab-users">
-    <div class="card span-12">
-      <h3>👥 User Management <button class="btn primary sm" id="addUserBtn" style="margin-left:auto">+ Add User</button></h3>
-      <table>
-        <thead><tr><th>Username</th><th>Display Name</th><th>Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr></thead>
-        <tbody id="userTable"></tbody>
-      </table>
-    </div>
-  </div>
+    </section>
+  </main>
 
   <!-- ===== Modals ===== -->
-  <div class="modal-backdrop" id="pwModal">
-    <div class="modal">
-      <h2>Change Password</h2>
-      <label>Current Password</label>
-      <input id="curPw" type="password" />
-      <label>New Password</label>
-      <input id="newPw" type="password" />
-      <label>Confirm New Password</label>
-      <input id="newPw2" type="password" />
-      <div class="error-msg" id="pwErr"></div>
-      <div class="modal-actions">
-        <button class="btn" data-close>Cancel</button>
-        <button class="btn primary" id="pwSave">Update</button>
+  <div class="modal-backdrop" id="pwModal" role="dialog" aria-modal="true" aria-labelledby="pwModalTitle">
+    <form class="modal" id="pwForm">
+      <h2 id="pwModalTitle">Change Password</h2>
+      <label for="curPw">Current Password</label>
+      <div class="pw-wrap">
+        <input id="curPw" type="password" autocomplete="current-password" required />
+        <button type="button" class="pw-toggle" data-target="curPw" aria-pressed="false" aria-label="Show current password">Show</button>
       </div>
-    </div>
+      <label for="newPw">New Password (minimum 6 characters)</label>
+      <div class="pw-wrap">
+        <input id="newPw" type="password" autocomplete="new-password" minlength="6" required />
+        <button type="button" class="pw-toggle" data-target="newPw" aria-pressed="false" aria-label="Show new password">Show</button>
+      </div>
+      <label for="newPw2">Confirm New Password</label>
+      <div class="pw-wrap">
+        <input id="newPw2" type="password" autocomplete="new-password" minlength="6" required />
+        <button type="button" class="pw-toggle" data-target="newPw2" aria-pressed="false" aria-label="Show confirm password">Show</button>
+      </div>
+      <div class="error-msg" id="pwErr" role="alert" aria-live="assertive"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="pwSave">Update Password</button>
+      </div>
+    </form>
   </div>
 
-  <div class="modal-backdrop" id="userModal">
-    <div class="modal">
+  <div class="modal-backdrop" id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+    <form class="modal" id="userForm">
       <h2 id="userModalTitle">Add User</h2>
-      <label>Username</label>
-      <input id="um_username" />
-      <label>Display Name</label>
-      <input id="um_display" />
-      <label>Role</label>
+      <label for="um_username">Username</label>
+      <input id="um_username" autocomplete="off" required />
+      <label for="um_display">Display Name</label>
+      <input id="um_display" autocomplete="off" />
+      <label for="um_role">Role</label>
       <select id="um_role">
-        <option value="admin">Admin (manage users + full control)</option>
-        <option value="normal" selected>Normal (full control)</option>
-        <option value="viewonly">View-Only (no control)</option>
+        <option value="admin">Admin (manage users + settings + full control)</option>
+        <option value="normal" selected>Normal (full station control)</option>
+        <option value="viewonly">View-Only (read-only monitoring)</option>
       </select>
-      <label id="um_pwlabel">Password</label>
-      <input id="um_password" type="password" />
-      <div class="error-msg" id="um_err"></div>
-      <div class="modal-actions">
-        <button class="btn" data-close>Cancel</button>
-        <button class="btn primary" id="um_save">Save</button>
+      <div id="um_pwWrap">
+        <label for="um_password" id="um_pwlabel">Password (minimum 6 characters)</label>
+        <div class="pw-wrap">
+          <input id="um_password" type="password" autocomplete="new-password" minlength="6" />
+          <button type="button" class="pw-toggle" data-target="um_password" aria-pressed="false" aria-label="Show password">Show</button>
+        </div>
       </div>
-    </div>
+      <div id="um_disabledWrap" class="hidden" style="margin-top:10px">
+        <label class="check-row" for="um_disabled">
+          <input type="checkbox" id="um_disabled" />
+          <span>Disable this account (immediately revokes access)</span>
+        </label>
+      </div>
+      <div class="error-msg" id="um_err" role="alert" aria-live="assertive"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="um_save">Save User</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal-backdrop" id="resetPwModal" role="dialog" aria-modal="true" aria-labelledby="resetPwTitle">
+    <form class="modal" id="resetPwForm">
+      <h2 id="resetPwTitle">Reset Password</h2>
+      <p class="modal-body-text" id="resetPwUserNote"></p>
+      <label for="rp_pw1">New Password (minimum 6 characters)</label>
+      <div class="pw-wrap">
+        <input id="rp_pw1" type="password" autocomplete="new-password" minlength="6" required />
+        <button type="button" class="pw-toggle" data-target="rp_pw1" aria-pressed="false" aria-label="Show new password">Show</button>
+      </div>
+      <label for="rp_pw2">Confirm New Password</label>
+      <div class="pw-wrap">
+        <input id="rp_pw2" type="password" autocomplete="new-password" minlength="6" required />
+        <button type="button" class="pw-toggle" data-target="rp_pw2" aria-pressed="false" aria-label="Show confirm password">Show</button>
+      </div>
+      <div class="error-msg" id="rp_err" role="alert" aria-live="assertive"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="rp_save">Reset Password</button>
+      </div>
+    </form>
   </div>
 
   <script src="/js/api.js"></script>

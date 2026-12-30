@@ -1,7 +1,7 @@
 {
   "name": "shackcontrol-mcp",
   "version": "1.0.0",
-  "description": "MCP server for WB0Z ShackControl — lets Claude connect to the remote server for testing",
+  "description": "MCP stdio server for WB0Z ShackControl — connects AI agents to the remote server for status, logs, and testing",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"

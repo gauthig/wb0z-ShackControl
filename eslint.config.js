@@ -1,5 +1,5 @@
 /**
- * eslint.config.js - Enforces the house style (see CLAUDE.md "Style guide").
+ * eslint.config.js - Enforces the house style (see AGENTS.md / CLAUDE.md "Style guide").
  *
  * Philosophy: keep the existing hand-written style (compact guards, aligned
  * literals) and let ESLint catch real bugs + the few mechanical conventions:
@@ -35,9 +35,9 @@ const houseRules = {
 module.exports = [
   { ignores: ['node_modules/', 'mcp/node_modules/'] },
 
-  // Server + MCP: Node.js, CommonJS modules
+  // Server + MCP + Tests: Node.js, CommonJS modules
   {
-    files: ['server/**/*.js', 'mcp/**/*.js', 'eslint.config.js'],
+    files: ['server/**/*.js', 'mcp/**/*.js', 'test/**/*.js', 'eslint.config.js'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'commonjs',
@@ -71,6 +71,7 @@ module.exports = [
     languageOptions: {
       globals: {
         API: 'readonly',
+        UI: 'readonly',
         applyThemeColors: 'readonly',
         loadActiveTheme: 'readonly'
       }

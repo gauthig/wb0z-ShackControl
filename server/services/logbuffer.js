@@ -4,6 +4,8 @@
  *
  * Call init() once at server startup before any other code logs anything.
  */
+const util = require('util');
+
 const MAX_LINES = 500;
 
 const _lines = [];
@@ -13,11 +15,19 @@ const _orig = {
   error: console.error.bind(console)
 };
 
+function _formatArg(a) {
+  if (typeof a === 'string') return a;
+  if (a instanceof Error) return a.stack || a.message || String(a);
+  try {
+    return JSON.stringify(a);
+  } catch {
+    return util.inspect(a, { depth: 3, breakLength: Infinity });
+  }
+}
+
 function _push(level, args) {
   const ts = new Date().toISOString();
-  const msg = args
-    .map(a => (typeof a === 'string' ? a : JSON.stringify(a)))
-    .join(' ');
+  const msg = args.map(_formatArg).join(' ');
   if (_lines.length >= MAX_LINES) _lines.shift();
   _lines.push(`${ts} [${level}] ${msg}`);
 }
@@ -33,4 +43,4 @@ function tail(n = 100) {
   return _lines.slice(-Math.min(n, MAX_LINES));
 }
 
-module.exports = { init, tail };
+module.exports = { init, tail, _formatArg };

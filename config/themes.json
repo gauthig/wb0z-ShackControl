@@ -15,7 +15,7 @@
         "accent": "#36c2ff",
         "success": "#3ddc84",
         "warning": "#ffcc33",
-        "danger": "#ff5252",
+        "danger": "#ff6b6b",
         "gauge-track": "#2b323d"
       }
     },
@@ -27,13 +27,13 @@
         "surface2": "#16223f",
         "border": "#23314f",
         "text": "#eaf0ff",
-        "text-muted": "#8fa3c7",
-        "primary": "#3a86ff",
+        "text-muted": "#95aad0",
+        "primary": "#2563eb",
         "primary-text": "#ffffff",
         "accent": "#00d4ff",
         "success": "#2ecc71",
         "warning": "#f1c40f",
-        "danger": "#e74c3c",
+        "danger": "#ff6b6b",
         "gauge-track": "#23314f"
       }
     },
@@ -43,15 +43,15 @@
         "bg": "#f1f4f8",
         "surface": "#ffffff",
         "surface2": "#e9eef5",
-        "border": "#d3dbe6",
+        "border": "#c8d2df",
         "text": "#1c2530",
-        "text-muted": "#5d6b7d",
+        "text-muted": "#4f5d6e",
         "primary": "#1565c0",
         "primary-text": "#ffffff",
-        "accent": "#0097a7",
-        "success": "#2e7d32",
-        "warning": "#ef6c00",
-        "danger": "#c62828",
+        "accent": "#007c91",
+        "success": "#1b5e20",
+        "warning": "#a14a00",
+        "danger": "#b71c1c",
         "gauge-track": "#d3dbe6"
       }
     },
@@ -63,13 +63,13 @@
         "surface2": "#052605",
         "border": "#0c4a0c",
         "text": "#c8ffc8",
-        "text-muted": "#5fa05f",
+        "text-muted": "#76c776",
         "primary": "#00ff66",
         "primary-text": "#001500",
-        "accent": "#7CFC00",
+        "accent": "#7cfc00",
         "success": "#00ff66",
         "warning": "#d4ff00",
-        "danger": "#ff3b3b",
+        "danger": "#ff6b6b",
         "gauge-track": "#0c4a0c"
       }
     }

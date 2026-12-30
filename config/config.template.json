@@ -234,7 +234,7 @@
     "broker": "192.168.1.54",
     "port": 1883,
     "username": "mqtt",
-    "password": "mqttJasonar-8806",
+    "password": "",
     "client_id": "hamcontrol_web",
     "keepalive": 60,
     "birth_topic": "hamcontrol/status",

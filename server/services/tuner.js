@@ -38,8 +38,8 @@
  *     and sends the first frequency after connect twice (firmware quirk:
  *     the first one can recall wrong C/L values).
  */
-const { SerialPort } = require('serialport');
 const state = require('./state');
+const { loadSerialPort, createReconnectController } = require('./serial-helper');
 
 const FRAME_LEN = 12;
 const STATUS_HEADER = 0x77;
@@ -50,7 +50,10 @@ const RF_HANGOVER_MS = 1500; // power dips (SSB/CW) shorter than this stay in th
 
 let port = null;
 let cfg = null;
+let fullCfg = null;
+let running = false;
 let watchdog = null;
+let forceModeTimer = null;
 let lastData = 0;
 let rxBuf = Buffer.alloc(0);
 let lastFrameHex = '';
@@ -66,15 +69,78 @@ let lastSentKHz = 0;
 let freqDebounce = null;
 let firstFreqAfterConnect = true;
 
+const reconnect = createReconnectController('tuner', () => {
+  if (running && cfg && cfg.enabled) _open();
+});
+
+// ---------------------------------------------------------------------------
+// Pure protocol helpers (exported for unit tests)
+// ---------------------------------------------------------------------------
+function checksum(buf, len) {
+  let sum = 0;
+  for (let i = 0; i < len; i++) sum += buf[i];
+  return (-sum) & 0xff; // two's complement → all bytes incl. checksum sum to 0
+}
+
+/** Decode a checksum-verified 12-byte HF-Auto status frame into a plain object. */
+function decodeStatusFrame(f) {
+  if (!f || f.length < FRAME_LEN || f[0] !== STATUS_HEADER) return null;
+  if (f[FRAME_LEN - 1] !== checksum(f, FRAME_LEN - 1)) return null;
+  const mode = MODE_NAMES[f[1]] || 'UNKNOWN';
+  const out = { mode, rawMode: f[1] };
+  if (f[1] >= 1 && f[1] <= 3) {
+    const antenna = (f[5] >> 2) & 0x03;
+    out.frequency = ((f[2] << 8) | f[3]) / 1000; // MHz
+    out.capacitance = f[4];
+    out.inductance = ((f[5] & 0x03) << 8) | f[6];
+    out.power = ((f[7] & 0x1f) << 8) | f[8];
+    out.powerRangeLimit = POWER_RANGE[(f[7] >> 6) & 0x03];
+    out.swr = (((f[9] & 0x03) << 8) | f[10]) / 100;
+    if (antenna >= 1 && antenna <= 3) out.antenna = antenna;
+  }
+  return out;
+}
+
+/** Build a 10-byte set-frequency command frame for a frequency in Hz (0..60 MHz). */
+function buildFreqFrame(hz) {
+  const rounded = Math.round(Number(hz));
+  if (!Number.isFinite(rounded) || rounded <= 0 || rounded >= 60e6) return null;
+  const digits = String(rounded).padStart(8, '0').slice(0, 5);
+  const frame = Buffer.alloc(10);
+  frame[0] = CMD_HEADER;
+  frame[1] = 0x74;
+  frame[2] = 0x00;
+  frame[3] = 0x00;
+  for (let i = 0; i < 5; i++) frame[4 + i] = digits.charCodeAt(i);
+  frame[9] = checksum(frame, 9);
+  return frame;
+}
+
 // ---------------------------------------------------------------------------
 // Lifecycle
 // ---------------------------------------------------------------------------
 function start(config) {
+  fullCfg = config || {};
   cfg = config && config.serial && config.serial.palstar_hf_auto_tuner;
   if (!cfg || !cfg.enabled) {
     console.warn('[tuner] serial.palstar_hf_auto_tuner missing or disabled in config.json — service not started');
     return;
   }
+  const { SerialPort } = loadSerialPort();
+  if (!SerialPort) {
+    console.warn('[tuner] serialport package not available — tuner offline');
+    state.update('tuner', { connected: false, online: false });
+    return;
+  }
+  running = true;
+  _open();
+}
+
+function _open() {
+  const { SerialPort } = loadSerialPort();
+  if (!SerialPort || !cfg) return;
+  _cleanupTimers();
+  rxBuf = Buffer.alloc(0);
 
   try {
     port = new SerialPort({
@@ -90,52 +156,58 @@ function start(config) {
 
     port.on('error', (err) => {
       console.error('[tuner] serial error:', err.message);
-      state.update('tuner', { connected: false });
+      state.update('tuner', { connected: false, online: false });
     });
 
     port.on('close', () => {
       console.warn('[tuner] port closed');
+      _cleanupTimers();
       state.update('tuner', { connected: false, online: false });
+      if (running && cfg && cfg.enabled) reconnect.schedule();
     });
 
     port.open((err) => {
       if (err) {
         console.error('[tuner] cannot open', cfg.serial_port, '-', err.message);
-        state.update('tuner', { connected: false });
+        state.update('tuner', { connected: false, online: false });
+        if (running && cfg && cfg.enabled) reconnect.schedule();
         return;
       }
+      reconnect.reset();
       console.log(`[tuner] ${cfg.serial_port} opened at ${cfg.baud_rate || 4800} baud 8N2`);
       // The tuner's remote port expects DTR asserted before it streams status.
       port.set({ dtr: true }, () => {});
       firstFreqAfterConnect = true;
       lastSentKHz = 0;
+      lastData = Date.now();
       state.update('tuner', { connected: true });
       _startWatchdog();
     });
   } catch (err) {
     console.error('[tuner] start error:', err.message);
+    if (running && cfg && cfg.enabled) reconnect.schedule();
   }
 }
 
+function _cleanupTimers() {
+  if (watchdog) { clearInterval(watchdog); watchdog = null; }
+  if (freqDebounce) { clearTimeout(freqDebounce); freqDebounce = null; }
+  if (forceModeTimer) { clearTimeout(forceModeTimer); forceModeTimer = null; }
+}
+
 function stop() {
-  if (watchdog) clearInterval(watchdog);
-  if (freqDebounce) clearTimeout(freqDebounce);
+  running = false;
+  reconnect.cancel();
+  _cleanupTimers();
   if (port && port.isOpen) try { port.close(); } catch {}
 }
 
 // ---------------------------------------------------------------------------
 // Receive path — accumulate bytes, extract checksum-valid 12-byte frames
 // ---------------------------------------------------------------------------
-function checksum(buf, len) {
-  let sum = 0;
-  for (let i = 0; i < len; i++) sum += buf[i];
-  return (-sum) & 0xff; // two's complement → all bytes incl. checksum sum to 0
-}
-
 function onData(chunk) {
   rxBuf = Buffer.concat([rxBuf, chunk]);
 
-  // Scan for the status header and validate; skip noise/partial frames.
   let i = 0;
   while (i <= rxBuf.length - FRAME_LEN) {
     if (rxBuf[i] !== STATUS_HEADER) { i++; continue; }
@@ -148,16 +220,13 @@ function onData(chunk) {
     }
   }
   rxBuf = rxBuf.subarray(i);
-  // Never let garbage grow unbounded if the header byte stops appearing.
   if (rxBuf.length > 256) rxBuf = rxBuf.subarray(rxBuf.length - FRAME_LEN);
 }
 
 function parseStatusFrame(f) {
   lastData = Date.now();
 
-  // With debug_frames enabled in config, log raw frames (throttled, only when
-  // the content changes) so unknown byte fields can be mapped from get_logs.
-  if (cfg.debug_frames) {
+  if (cfg && cfg.debug_frames) {
     const hex = f.toString('hex');
     if (hex !== lastFrameHex && Date.now() - lastFrameLog > 1000) {
       console.log('[tuner] frame:', hex.replace(/../g, '$& ').trim());
@@ -166,34 +235,27 @@ function parseStatusFrame(f) {
     }
   }
 
-  const mode = MODE_NAMES[f[1]] || 'UNKNOWN';
-  const patch = { connected: true, online: true, mode };
+  const decoded = decodeStatusFrame(f);
+  if (!decoded) return;
+  const patch = { connected: true, online: true, mode: decoded.mode };
 
-  // Operating data is only valid in AUTO / MANUAL / BYPASS. In STARTUP the
-  // frequency bytes carry the firmware version; in SETUP they carry menu data.
-  if (f[1] >= 1 && f[1] <= 3) {
-    const power = ((f[7] & 0x1f) << 8) | f[8];
+  if (decoded.rawMode >= 1 && decoded.rawMode <= 3) {
     const now = Date.now();
-
-    // Peak power, held per TX session: reset when RF first appears, then keep
-    // the session maximum on display through RX until the next TX starts.
-    if (power > 0) {
+    if (decoded.power > 0) {
       if (!txActive) { txActive = true; peakPower = 0; }
-      if (power > peakPower) peakPower = power;
+      if (decoded.power > peakPower) peakPower = decoded.power;
       lastRfTime = now;
     } else if (txActive && now - lastRfTime > RF_HANGOVER_MS) {
       txActive = false;
     }
-
-    const antenna = (f[5] >> 2) & 0x03;
-    patch.frequency = ((f[2] << 8) | f[3]) / 1000; // MHz
-    patch.capacitance = f[4];
-    patch.inductance = ((f[5] & 0x03) << 8) | f[6];
-    patch.power = power;
+    patch.frequency = decoded.frequency;
+    patch.capacitance = decoded.capacitance;
+    patch.inductance = decoded.inductance;
+    patch.power = decoded.power;
     patch.peakPower = peakPower;
-    patch.powerRangeLimit = POWER_RANGE[(f[7] >> 6) & 0x03];
-    patch.swr = (((f[9] & 0x03) << 8) | f[10]) / 100;
-    if (antenna >= 1 && antenna <= 3) patch.antenna = antenna;
+    patch.powerRangeLimit = decoded.powerRangeLimit;
+    patch.swr = decoded.swr;
+    if (decoded.antenna) patch.antenna = decoded.antenna;
   }
 
   state.update('tuner', patch);
@@ -201,7 +263,7 @@ function parseStatusFrame(f) {
 
 function _startWatchdog() {
   if (watchdog) clearInterval(watchdog);
-  const timeout = (cfg.watchdog_timeout_sec || 10) * 1000;
+  const timeout = ((cfg && cfg.watchdog_timeout_sec) || 10) * 1000;
   watchdog = setInterval(() => {
     if (Date.now() - lastData > timeout) {
       state.update('tuner', { online: false });
@@ -212,6 +274,10 @@ function _startWatchdog() {
 // ---------------------------------------------------------------------------
 // Commands
 // ---------------------------------------------------------------------------
+function _isReady() {
+  return !!(port && port.isOpen && state.get().tuner.online);
+}
+
 function _write(frame) {
   if (!port || !port.isOpen) return false;
   port.write(frame, (err) => {
@@ -226,78 +292,89 @@ function _sendCmd(mnemonic, value = 0) {
   return _write(frame);
 }
 
-/** Select antenna port 1-3, then apply any configured force_mode rule. */
+function _antennaRulesEnabled() {
+  const auto = fullCfg && fullCfg.automation && fullCfg.automation.tuner_antenna_rules;
+  return !auto || auto.enabled !== false;
+}
+
+/** Select antenna port 1-3, then apply any configured force_mode rule (cancelling any prior timer). */
 function selectAntenna(n) {
-  const ant = Math.max(1, Math.min(3, Number(n)));
-  _sendCmd(0x30 + ant); // ASCII '1'..'3'
-  state.update('tuner', { antenna: ant });
-  const rule = cfg && cfg.antenna_rules && cfg.antenna_rules[String(ant)];
-  if (rule && rule.force_mode) {
-    // Give the tuner time to finish the relay switch before the mode change.
-    setTimeout(() => setMode(rule.force_mode), 800);
+  const num = Number(n);
+  if (!Number.isInteger(num) || num < 1 || num > 3) {
+    return { ok: false, error: 'antenna must be 1, 2, or 3' };
   }
-  return ant;
+  if (!_isReady()) {
+    return { ok: false, offline: true, error: 'Palstar HF-Auto Tuner is offline — command not sent.' };
+  }
+  if (forceModeTimer) { clearTimeout(forceModeTimer); forceModeTimer = null; }
+  _sendCmd(0x30 + num); // ASCII '1'..'3'
+  state.update('tuner', { antenna: num });
+  const rule = cfg && cfg.antenna_rules && cfg.antenna_rules[String(num)];
+  if (_antennaRulesEnabled() && rule && rule.force_mode) {
+    // Give the tuner time to finish the relay switch before the mode change.
+    const modeToApply = rule.force_mode;
+    forceModeTimer = setTimeout(() => {
+      forceModeTimer = null;
+      setMode(modeToApply);
+    }, 800);
+  }
+  return { ok: true, antenna: num };
 }
 
 /** Set operating mode: 'AUTO' or 'BYPASS' (MANUAL is front-panel only). */
 function setMode(mode) {
-  const m = String(mode).toUpperCase();
-  if (m === 'AUTO') _sendCmd(0x61);
-  else if (m === 'BYPASS') _sendCmd(0x62);
-  else return null;
+  const m = String(mode || '').toUpperCase();
+  if (m !== 'AUTO' && m !== 'BYPASS') {
+    return { ok: false, error: 'mode must be BYPASS or AUTO' };
+  }
+  if (!_isReady()) {
+    return { ok: false, offline: true, error: 'Palstar HF-Auto Tuner is offline — command not sent.' };
+  }
+  if (forceModeTimer) { clearTimeout(forceModeTimer); forceModeTimer = null; }
+  _sendCmd(m === 'AUTO' ? 0x61 : 0x62);
   state.update('tuner', { mode: m });
-  return m;
+  return { ok: true, mode: m };
 }
 
 /**
  * Send the operating frequency so the tuner can recall stored C/L before TX.
- * Frame: 7A 74 00 00 + 5 ASCII digits of Hz zero-padded to 8 ("D8" → kHz) + checksum.
  */
 function setFrequency(hz) {
-  hz = Math.round(Number(hz));
-  if (!hz || hz <= 0 || hz >= 60e6) return null;
+  const frame = buildFreqFrame(hz);
+  if (!frame) return null;
   const t = state.get().tuner;
-  // Don't poke the tuner while the user is in the front-panel setup menus.
   if (t.mode === 'SETUP' || t.mode === 'STARTUP') return null;
 
-  const digits = String(hz).padStart(8, '0').slice(0, 5);
-  const frame = Buffer.alloc(10);
-  frame[0] = CMD_HEADER;
-  frame[1] = 0x74; // 't'
-  for (let i = 0; i < 5; i++) frame[4 + i] = digits.charCodeAt(i);
-  frame[9] = checksum(frame, 9);
-
-  // Mirror the HF-AUTO Controller app: bracket with 'button off' frames.
-  _sendCmd(0x56);
-  if (!_write(frame)) return null;
-  _sendCmd(0x56);
-
-  lastSentKHz = Math.floor(hz / 1000);
-
-  // Firmware quirk: the first frequency sent after connecting can recall the
-  // wrong C/L values, so repeat it once (the official app does the same).
+  const sendOnce = () => {
+    _sendCmd(0x56); // 'V' — button off
+    _write(frame);
+    _sendCmd(0x56);
+  };
+  sendOnce();
   if (firstFreqAfterConnect) {
     firstFreqAfterConnect = false;
-    setTimeout(() => { _sendCmd(0x56); _write(frame); _sendCmd(0x56); }, 400);
+    setTimeout(sendOnce, 150);
   }
-  return hz;
+  const rounded = Math.round(Number(hz));
+  console.log(`[tuner] sent freq ${(rounded / 1e6).toFixed(3)} MHz`);
+  return rounded;
 }
 
-/**
- * Called by the FlexRadio service whenever the active slice frequency changes.
- * Debounced (the VFO streams updates while spinning) and deduped at kHz
- * resolution so the tuner only hears real moves.
- */
+/** Debounced frequency feed from the FlexRadio active slice (MHz). */
 function notifyFrequencyMHz(mhz) {
-  const hz = Math.round(Number(mhz) * 1e6);
-  if (!hz || hz <= 0) return;
-  if (Math.floor(hz / 1000) === lastSentKHz) return;
-  if (cfg && cfg.send_frequency === false) return;
+  if (!cfg || !cfg.enabled || cfg.send_frequency === false) return;
+  if (!port || !port.isOpen) return;
+  const kHz = Math.round(Number(mhz) * 1000);
+  if (!Number.isFinite(kHz) || kHz <= 0 || kHz === lastSentKHz) return;
   if (freqDebounce) clearTimeout(freqDebounce);
   freqDebounce = setTimeout(() => {
-    const sent = setFrequency(hz);
-    if (sent) console.log(`[tuner] frequency sent: ${(hz / 1e6).toFixed(3)} MHz`);
+    freqDebounce = null;
+    lastSentKHz = kHz;
+    setFrequency(kHz * 1000);
   }, 400);
 }
 
-module.exports = { start, stop, selectAntenna, setMode, setFrequency, notifyFrequencyMHz };
+module.exports = {
+  start, stop, selectAntenna, setMode, setFrequency, notifyFrequencyMHz,
+  checksum, decodeStatusFrame, buildFreqFrame
+};

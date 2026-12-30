@@ -7,23 +7,28 @@
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <div class="login-wrap">
+  <main class="login-wrap">
     <form class="login-card" id="loginForm">
-      <div class="brand-logo">📡</div>
+      <div class="brand-logo" aria-hidden="true">📡</div>
       <h1 id="siteTitle">Shack Control</h1>
       <p class="sub">Ham Radio Equipment Control · Sign in to continue</p>
+
+      <div class="alert-banner warn hidden" id="reasonBanner" role="status" aria-live="polite"></div>
 
       <label for="username">Username</label>
       <input id="username" name="username" autocomplete="username" autofocus required />
 
       <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required />
+      <div class="pw-wrap">
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+        <button type="button" class="pw-toggle" data-target="password" aria-pressed="false" aria-label="Show password">Show</button>
+      </div>
 
       <div style="height:16px"></div>
       <button class="btn primary block" type="submit" id="loginBtn">Sign In</button>
-      <div class="error-msg" id="error"></div>
+      <div class="error-msg" id="error" role="alert" aria-live="assertive"></div>
     </form>
-  </div>
+  </main>
   <script src="/js/api.js"></script>
   <script src="/js/login.js"></script>
 </body>

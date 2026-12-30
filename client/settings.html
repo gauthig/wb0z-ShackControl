@@ -7,245 +7,336 @@
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <!-- Top bar (matches dashboard) -->
-  <div class="topbar">
-    <span class="title">📡 <span class="callsign" id="callsign">WB0Z</span> <span id="siteName">Shack Control</span></span>
-    <span class="pill">⚙️ Settings</span>
+  <!-- Unified top bar -->
+  <header class="topbar">
+    <h1 class="title">
+      <span aria-hidden="true">📡</span>
+      <span class="callsign" id="callsign">WB0Z</span>
+      <span id="siteName">Shack Control</span>
+    </h1>
+    <span class="pill" aria-live="polite">
+      <span class="conn-dot warn" id="healthDot" aria-hidden="true"></span>
+      <span id="healthState">checking…</span>
+    </span>
     <div class="spacer"></div>
-    <span class="role-badge" id="roleBadge">—</span>
-    <span class="pill" id="userName">—</span>
-    <button class="btn sm" id="backBtn">← Dashboard</button>
-    <button class="btn sm" id="logoutBtn">Logout</button>
-  </div>
+    <div class="topbar-actions">
+      <span class="role-badge" id="roleBadge">—</span>
+      <span class="pill" id="userName">—</span>
+      <button type="button" class="btn sm" id="logoutBtn">Logout</button>
+    </div>
+  </header>
 
-  <!-- Tabs -->
-  <div class="nav-tabs">
-    <button onclick="location.href='/dashboard'">Dashboard</button>
-    <button class="active">Settings</button>
-  </div>
+  <!-- Unified navigation shell -->
+  <nav class="nav-tabs" aria-label="Station sections">
+    <a class="nav-link" href="/dashboard#dash" data-nav-guard>Dashboard</a>
+    <a class="nav-link" href="/dashboard#theme" data-nav-guard>Appearance</a>
+    <a class="nav-link" href="/dashboard#users" data-nav-guard>Users</a>
+    <a class="nav-link active" href="/settings" aria-current="page">Settings</a>
+  </nav>
 
-  <div class="container">
-    <form id="settingsForm">
+  <main class="container">
+    <form id="settingsForm" novalidate>
       <div class="grid">
 
-        <!-- General -->
-        <div class="card span-6">
-          <h3>🖥️ General</h3>
-          <label>Site Name</label>
+        <!-- Station Identity & General -->
+        <section class="card span-6" aria-labelledby="secGeneralTitle">
+          <h2 id="secGeneralTitle"><span aria-hidden="true">🖥️</span> Station Identity &amp; Server</h2>
+          <label for="general_site_name">Site Name</label>
           <input id="general_site_name" />
-          <label>Station Callsign</label>
+          <label for="general_station_callsign">Station Callsign</label>
           <input id="general_station_callsign" />
-          <div class="row">
-            <div>
-              <label>Server / HTTP Port</label>
-              <input id="general_http_port" type="number" min="1" max="65535" />
-            </div>
-            <div>
-              <label>Bind Address</label>
-              <input id="general_bind_address" placeholder="0.0.0.0" />
-            </div>
-          </div>
-          <label>Login Token Expiry</label>
-          <input id="general_jwt_expiry" placeholder="12h" />
-          <p class="muted" style="font-size:12px;margin-top:8px">WebSocket shares the server port (path <code>/ws</code>) — no separate port required.</p>
-        </div>
 
-        <!-- MQTT -->
-        <div class="card span-6">
-          <h3>📨 MQTT (Home Assistant Broker)</h3>
-          <label class="row" style="align-items:center;gap:8px">
-            <input type="checkbox" id="mqtt_enabled" style="width:auto" /> <span>MQTT Enabled</span>
-          </label>
-          <div class="row">
-            <div style="flex:2"><label>Broker URL / IP</label><input id="mqtt_broker" placeholder="192.168.1.54" /></div>
-            <div><label>Port</label><input id="mqtt_port" type="number" min="1" max="65535" /></div>
-          </div>
-          <div class="row">
-            <div><label>Username</label><input id="mqtt_username" autocomplete="off" /></div>
-            <div><label>Password</label><input id="mqtt_password" type="password" autocomplete="new-password" /></div>
-          </div>
-          <div class="row">
-            <div><label>Client ID</label><input id="mqtt_client_id" /></div>
-            <div><label>Publish Interval (s)</label><input id="mqtt_publish_interval_sec" type="number" min="1" /></div>
-          </div>
-          <label>Topic Prefix</label>
-          <input id="mqtt_topic_prefix" placeholder="hamcontrol/global" />
-        </div>
+          <details class="adv-details">
+            <summary>Advanced Server &amp; Session Options</summary>
+            <div class="row">
+              <div>
+                <label for="general_http_port">Server / HTTP Port</label>
+                <input id="general_http_port" type="number" min="1" max="65535" />
+              </div>
+              <div>
+                <label for="general_bind_address">Bind Address</label>
+                <input id="general_bind_address" placeholder="0.0.0.0" />
+              </div>
+            </div>
+            <label for="general_jwt_expiry">Login Token Expiry (e.g. 12h, 24h, 7d)</label>
+            <input id="general_jwt_expiry" placeholder="12h" />
+            <p class="field-hint">WebSocket shares the server port (path <code>/ws</code>) — no separate port required.</p>
+          </details>
+        </section>
 
-        <!-- Serial -->
-        <div class="card span-6">
-          <h3>🔌 Serial — Palstar LA-1K Amp</h3>
-          <label class="row" style="align-items:center;gap:8px">
-            <input type="checkbox" id="serial_enabled" style="width:auto" /> <span>Serial Control Enabled</span>
+        <!-- FlexRadio 8600 & Amp Drive Rules -->
+        <section class="card span-6" aria-labelledby="secFlexTitle">
+          <h2 id="secFlexTitle"><span aria-hidden="true">📻</span> FlexRadio 8600 &amp; Amp Drive Limits</h2>
+          <label class="check-row" for="flexradio_enabled">
+            <input type="checkbox" id="flexradio_enabled" />
+            <span>FlexRadio Enabled</span>
           </label>
-          <div class="row">
-            <div><label>COM Port</label><input id="serial_serial_port" placeholder="COM7" /></div>
-            <div>
-              <label>Baud Rate</label>
-              <select id="serial_baud_rate">
-                <option>1200</option><option>2400</option><option>4800</option>
-                <option>9600</option><option>19200</option><option>38400</option>
-                <option>57600</option><option>115200</option>
-              </select>
+          <div data-section-fields="flexradio">
+            <label class="check-row" for="flexradio_amp_rf_limiting_enabled">
+              <input type="checkbox" id="flexradio_amp_rf_limiting_enabled" />
+              <span>Automatically limit RF drive power when LA-1K is in Operate</span>
+            </label>
+            <div class="row">
+              <div>
+                <label for="flexradio_amp_on_rf_power">Amp Operate Drive (W)</label>
+                <input id="flexradio_amp_on_rf_power" type="number" min="0" max="100" />
+              </div>
+              <div>
+                <label for="flexradio_amp_off_rf_power">Amp Standby Drive (W)</label>
+                <input id="flexradio_amp_off_rf_power" type="number" min="0" max="100" />
+              </div>
+              <div>
+                <label for="flexradio_max_rf_power_with_amp">Max Safe Drive w/ Amp (W)</label>
+                <input id="flexradio_max_rf_power_with_amp" type="number" min="0" max="100" />
+              </div>
             </div>
-          </div>
-          <label style="margin-top:10px">Antenna Names</label>
-          <div class="row">
-            <div><label>Antenna 1</label><input id="serial_ant1_name" placeholder="Ant 1" /></div>
-            <div><label>Antenna 2</label><input id="serial_ant2_name" placeholder="Ant 2" /></div>
-            <div><label>Antenna 3</label><input id="serial_ant3_name" placeholder="Ant 3" /></div>
-          </div>
-        </div>
 
-        <!-- FlexRadio -->
-        <div class="card span-6">
-          <h3>📻 FlexRadio 8600</h3>
-          <label class="row" style="align-items:center;gap:8px">
-            <input type="checkbox" id="flexradio_enabled" style="width:auto" /> <span>FlexRadio Enabled</span>
-          </label>
-          <div class="row">
-            <div>
-              <label>Host Mode</label>
-              <select id="flexradio_host_mode">
-                <option value="automatic">Automatic (discovery)</option>
-                <option value="manual">Manual (fixed IP)</option>
-              </select>
-            </div>
-            <div><label>Radio IP (manual)</label><input id="flexradio_host" placeholder="192.168.1.x" /></div>
+            <details class="adv-details">
+              <summary>Advanced Network &amp; Discovery Settings</summary>
+              <div class="row">
+                <div>
+                  <label for="flexradio_host_mode">Host Mode</label>
+                  <select id="flexradio_host_mode">
+                    <option value="automatic">Automatic (discovery)</option>
+                    <option value="manual">Manual (fixed IP)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="flexradio_host">Radio IP (manual mode only)</label>
+                  <input id="flexradio_host" placeholder="192.168.1.x" />
+                </div>
+              </div>
+              <div class="row">
+                <div>
+                  <label for="flexradio_discovery_port">Discovery Port (UDP)</label>
+                  <input id="flexradio_discovery_port" type="number" min="1" max="65535" />
+                </div>
+                <div>
+                  <label for="flexradio_tcp_port">TCP Command Port</label>
+                  <input id="flexradio_tcp_port" type="number" min="1" max="65535" />
+                </div>
+              </div>
+            </details>
           </div>
-          <div class="row">
-            <div><label>Discovery Port (UDP)</label><input id="flexradio_discovery_port" type="number" min="1" max="65535" /></div>
-            <div><label>TCP Command Port</label><input id="flexradio_tcp_port" type="number" min="1" max="65535" /></div>
-          </div>
-        </div>
-
-        <!-- ERC-Mini Rotator -->
-        <div class="card span-6">
-          <h3>🧭 Antenna Rotator — EA4TX ERC-Mini (Serial)</h3>
-          <label class="row" style="align-items:center;gap:8px">
-            <input type="checkbox" id="rotator_enabled" style="width:auto" /> <span>Rotator Enabled</span>
-          </label>
-          <p class="muted" style="font-size:12px;margin:4px 0 10px">
-            Direct serial connection to the EA4TX ERC-Mini controller (Yaesu GS-232A protocol).
-            PST Rotator software is no longer required.
-          </p>
-          <div class="row">
-            <div>
-              <label>COM Port</label>
-              <input id="rotator_serial_port" placeholder="COM5" />
-            </div>
-            <div>
-              <label>Baud Rate</label>
-              <select id="rotator_baud_rate">
-                <option value="1200">1200</option>
-                <option value="2400">2400</option>
-                <option value="4800">4800</option>
-                <option value="9600" selected>9600</option>
-                <option value="19200">19200</option>
-                <option value="38400">38400</option>
-              </select>
-            </div>
-          </div>
-        </div>
+        </section>
 
         <!-- HF-Auto Tuner -->
-        <div class="card span-6">
-          <h3>📶 Palstar HF-Auto Tuner (Serial)</h3>
-          <label class="row" style="align-items:center;gap:8px">
-            <input type="checkbox" id="tuner_enabled" style="width:auto" /> <span>Tuner Enabled</span>
+        <section class="card span-6" aria-labelledby="secTunerTitle">
+          <h2 id="secTunerTitle"><span aria-hidden="true">📶</span> Palstar HF-Auto Tuner</h2>
+          <label class="check-row" for="tuner_enabled">
+            <input type="checkbox" id="tuner_enabled" />
+            <span>Tuner Enabled</span>
           </label>
-          <p class="muted" style="font-size:12px;margin:4px 0 10px">
-            Direct serial connection to the HF-Auto remote port (4800 baud, 8N2).
-            The HF-AUTO Controller software is no longer required.
-          </p>
-          <div class="row">
-            <div>
-              <label>COM Port</label>
-              <input id="tuner_serial_port" placeholder="COM4" />
+          <div data-section-fields="tuner">
+            <p class="field-hint" style="margin-top:0;margin-bottom:8px">
+              Name each antenna port and pick the default mode applied when selected (resonant → Bypass, non-resonant → Auto).
+            </p>
+            <div class="row">
+              <div style="flex:2"><label for="tuner_ant1_name">Antenna 1 Name</label><input id="tuner_ant1_name" placeholder="HexBeam" /></div>
+              <div>
+                <label for="tuner_ant1_mode">Default Mode</label>
+                <select id="tuner_ant1_mode"><option value="bypass">Bypass</option><option value="auto">Auto</option></select>
+              </div>
             </div>
-            <div>
-              <label>Baud Rate</label>
-              <select id="tuner_baud_rate">
-                <option value="2400">2400</option>
-                <option value="4800" selected>4800</option>
-                <option value="9600">9600</option>
-              </select>
+            <div class="row">
+              <div style="flex:2"><label for="tuner_ant2_name">Antenna 2 Name</label><input id="tuner_ant2_name" placeholder="EFHW" /></div>
+              <div>
+                <label for="tuner_ant2_mode">Default Mode</label>
+                <select id="tuner_ant2_mode"><option value="bypass">Bypass</option><option value="auto">Auto</option></select>
+              </div>
             </div>
+            <div class="row">
+              <div style="flex:2"><label for="tuner_ant3_name">Antenna 3 Name</label><input id="tuner_ant3_name" placeholder="ZeroFive" /></div>
+              <div>
+                <label for="tuner_ant3_mode">Default Mode</label>
+                <select id="tuner_ant3_mode"><option value="bypass">Bypass</option><option value="auto">Auto</option></select>
+              </div>
+            </div>
+
+            <details class="adv-details">
+              <summary>Advanced Serial Port (4800 8N2)</summary>
+              <div class="row">
+                <div><label for="tuner_serial_port">COM Port</label><input id="tuner_serial_port" placeholder="COM4" /></div>
+                <div>
+                  <label for="tuner_baud_rate">Baud Rate</label>
+                  <select id="tuner_baud_rate">
+                    <option value="2400">2400</option>
+                    <option value="4800">4800</option>
+                    <option value="9600">9600</option>
+                  </select>
+                </div>
+              </div>
+            </details>
           </div>
-          <label style="margin-top:10px">Antennas</label>
-          <p class="muted" style="font-size:12px;margin:4px 0 10px">
-            Name each antenna port and pick the tuner mode applied automatically when it is
-            selected (resonant antenna → Bypass, non-resonant → Auto). The mode can still be
-            overridden from the dashboard.
-          </p>
-          <div class="row">
-            <div style="flex:2"><label>Antenna 1 Name</label><input id="tuner_ant1_name" placeholder="HexBeam" /></div>
-            <div><label>Default Mode</label>
-              <select id="tuner_ant1_mode"><option value="bypass">Bypass</option><option value="auto">Auto</option></select>
+        </section>
+
+        <!-- Palstar LA-1K Amp -->
+        <section class="card span-6" aria-labelledby="secAmpTitle">
+          <h2 id="secAmpTitle"><span aria-hidden="true">🔌</span> Palstar LA-1K Amplifier</h2>
+          <label class="check-row" for="serial_enabled">
+            <input type="checkbox" id="serial_enabled" />
+            <span>Amplifier Serial Control Enabled</span>
+          </label>
+          <div data-section-fields="serial">
+            <div class="row">
+              <div><label for="serial_ant1_name">Antenna 1 Name</label><input id="serial_ant1_name" placeholder="Ant 1" /></div>
+              <div><label for="serial_ant2_name">Antenna 2 Name</label><input id="serial_ant2_name" placeholder="Ant 2" /></div>
+              <div><label for="serial_ant3_name">Antenna 3 Name</label><input id="serial_ant3_name" placeholder="Ant 3" /></div>
             </div>
+
+            <details class="adv-details">
+              <summary>Advanced Serial Port (9600 8N1)</summary>
+              <div class="row">
+                <div><label for="serial_serial_port">COM Port</label><input id="serial_serial_port" placeholder="COM7" /></div>
+                <div>
+                  <label for="serial_baud_rate">Baud Rate</label>
+                  <select id="serial_baud_rate">
+                    <option>1200</option><option>2400</option><option>4800</option>
+                    <option>9600</option><option>19200</option><option>38400</option>
+                    <option>57600</option><option>115200</option>
+                  </select>
+                </div>
+              </div>
+            </details>
           </div>
-          <div class="row">
-            <div style="flex:2"><label>Antenna 2 Name</label><input id="tuner_ant2_name" placeholder="EFHW" /></div>
-            <div><label>Default Mode</label>
-              <select id="tuner_ant2_mode"><option value="bypass">Bypass</option><option value="auto">Auto</option></select>
+        </section>
+
+        <!-- ERC-Mini Rotator & Heading Presets -->
+        <section class="card span-6" aria-labelledby="secRotTitle">
+          <h2 id="secRotTitle"><span aria-hidden="true">🧭</span> Antenna Rotator (ERC-Mini) &amp; Presets</h2>
+          <label class="check-row" for="rotator_enabled">
+            <input type="checkbox" id="rotator_enabled" />
+            <span>Rotator Enabled</span>
+          </label>
+          <div data-section-fields="rotator">
+            <div class="field-head" style="margin-top:4px">
+              <label>Heading Presets (shown on Dashboard)</label>
+              <button type="button" class="btn sm" id="addPresetBtn">+ Add Preset</button>
             </div>
+            <div id="presetList"></div>
+
+            <details class="adv-details">
+              <summary>Advanced Serial Port (GS-232B, 9600 8N1)</summary>
+              <div class="row">
+                <div><label for="rotator_serial_port">COM Port</label><input id="rotator_serial_port" placeholder="COM5" /></div>
+                <div>
+                  <label for="rotator_baud_rate">Baud Rate</label>
+                  <select id="rotator_baud_rate">
+                    <option value="1200">1200</option>
+                    <option value="2400">2400</option>
+                    <option value="4800">4800</option>
+                    <option value="9600">9600</option>
+                    <option value="19200">19200</option>
+                    <option value="38400">38400</option>
+                  </select>
+                </div>
+              </div>
+            </details>
           </div>
-          <div class="row">
-            <div style="flex:2"><label>Antenna 3 Name</label><input id="tuner_ant3_name" placeholder="ZeroFive" /></div>
-            <div><label>Default Mode</label>
-              <select id="tuner_ant3_mode"><option value="bypass">Bypass</option><option value="auto">Auto</option></select>
+        </section>
+
+        <!-- MQTT -->
+        <section class="card span-6" aria-labelledby="secMqttTitle">
+          <h2 id="secMqttTitle"><span aria-hidden="true">📨</span> MQTT (Home Assistant Broker)</h2>
+          <label class="check-row" for="mqtt_enabled">
+            <input type="checkbox" id="mqtt_enabled" />
+            <span>MQTT Status Mirror Enabled</span>
+          </label>
+          <div data-section-fields="mqtt">
+            <div class="row">
+              <div style="flex:2"><label for="mqtt_broker">Broker URL / IP</label><input id="mqtt_broker" placeholder="192.168.1.54" /></div>
+              <div><label for="mqtt_port">Port</label><input id="mqtt_port" type="number" min="1" max="65535" /></div>
             </div>
+            <div class="row">
+              <div><label for="mqtt_username">Username</label><input id="mqtt_username" autocomplete="off" /></div>
+              <div>
+                <div class="field-head">
+                  <label for="mqtt_password">Password</label>
+                  <span class="tag neutral" id="mqttPassBadge">Not set</span>
+                </div>
+                <div class="pw-wrap">
+                  <input id="mqtt_password" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved password" />
+                  <button type="button" class="pw-toggle" data-target="mqtt_password" aria-pressed="false" aria-label="Show MQTT password">Show</button>
+                </div>
+                <label class="check-row hidden" id="mqttClearPassWrap" for="mqtt_clear_password" style="margin-top:6px">
+                  <input type="checkbox" id="mqtt_clear_password" />
+                  <span>Clear saved MQTT password</span>
+                </label>
+              </div>
+            </div>
+            <label for="mqtt_topic_prefix">Topic Prefix</label>
+            <input id="mqtt_topic_prefix" placeholder="hamcontrol/global" />
+
+            <details class="adv-details">
+              <summary>Advanced MQTT Options</summary>
+              <div class="row">
+                <div><label for="mqtt_client_id">Client ID</label><input id="mqtt_client_id" /></div>
+                <div><label for="mqtt_publish_interval_sec">Publish Interval (s)</label><input id="mqtt_publish_interval_sec" type="number" min="1" /></div>
+              </div>
+            </details>
           </div>
-        </div>
+        </section>
 
         <!-- Home Assistant -->
-        <div class="card span-12">
-          <h3>🏠 Home Assistant — Entities</h3>
-          <label class="row" style="align-items:center;gap:8px">
-            <input type="checkbox" id="home_assistant_enabled" style="width:auto" /> <span>Home Assistant Integration Enabled</span>
+        <section class="card span-12" aria-labelledby="secHaTitle">
+          <h2 id="secHaTitle"><span aria-hidden="true">🏠</span> Home Assistant — Power Switching</h2>
+          <label class="check-row" for="home_assistant_enabled">
+            <input type="checkbox" id="home_assistant_enabled" />
+            <span>Home Assistant Integration Enabled</span>
           </label>
-          <div class="row">
-            <div style="flex:2"><label>HA Base URL</label><input id="home_assistant_base_url" placeholder="http://192.168.1.54:8123" /></div>
-            <div style="flex:3"><label>Long-Lived Access Token</label><input id="home_assistant_token" type="password" autocomplete="new-password" placeholder="leave blank to keep current token" /></div>
+          <div data-section-fields="home_assistant">
+            <div class="row">
+              <div style="flex:2">
+                <label for="home_assistant_base_url">HA Base URL</label>
+                <input id="home_assistant_base_url" placeholder="http://192.168.1.54:8123" />
+              </div>
+              <div style="flex:3">
+                <div class="field-head">
+                  <label for="home_assistant_token">Long-Lived Access Token</label>
+                  <span class="tag neutral" id="haTokenBadge">Not set</span>
+                </div>
+                <div class="pw-wrap">
+                  <input id="home_assistant_token" type="password" autocomplete="new-password" placeholder="Leave blank to keep saved token" />
+                  <button type="button" class="pw-toggle" data-target="home_assistant_token" aria-pressed="false" aria-label="Show Home Assistant token">Show</button>
+                </div>
+                <label class="check-row hidden" id="haClearTokenWrap" for="home_assistant_clear_token" style="margin-top:6px">
+                  <input type="checkbox" id="home_assistant_clear_token" />
+                  <span>Clear saved Home Assistant token</span>
+                </label>
+              </div>
+            </div>
+            <p class="field-hint">
+              Power switches call Home Assistant <code>switch.turn_on/off</code> on the entities below.
+              Create a token in Home Assistant → Profile → <em>Long-Lived Access Tokens</em>.
+            </p>
+            <div class="row">
+              <div><label for="home_assistant_power_supply_id">Power Supply Entity ID</label><input id="home_assistant_power_supply_id" placeholder="switch.smart_plug" /></div>
+              <div><label for="home_assistant_amplifier_id">Amplifier Entity ID</label><input id="home_assistant_amplifier_id" placeholder="switch.smart_plug_2" /></div>
+              <div><label for="home_assistant_radio_relay_id">Radio Relay Entity ID</label><input id="home_assistant_radio_relay_id" placeholder="switch.shelly1g4_..." /></div>
+            </div>
           </div>
-          <p class="muted" style="font-size:12px;margin:4px 0 10px">
-            Power toggles call HA service actions (<code>switch.turn_on/off</code>) on the entities below.
-            Create a token in Home Assistant → Profile → <em>Long-Lived Access Tokens</em>.
-          </p>
-          <label>MQTT Topic Prefix (shared with MQTT)</label>
-          <input id="home_assistant_topic_prefix" placeholder="hamcontrol/global" />
-          <div class="row">
-            <div><label>Power Supply Entity ID</label><input id="home_assistant_power_supply_id" placeholder="switch.smart_plug" /></div>
-            <div><label>Amplifier Entity ID</label><input id="home_assistant_amplifier_id" placeholder="switch.smart_plug_2" /></div>
-            <div><label>Radio Relay Entity ID</label><input id="home_assistant_radio_relay_id" placeholder="switch.shelly1g4_..." /></div>
-          </div>
-          <div class="row">
-            <div><label>Desk Light 1 Entity ID</label><input id="home_assistant_desk_light_1_id" placeholder="light.desk_light_1" /></div>
-            <div><label>Desk Light 2 Entity ID</label><input id="home_assistant_desk_light_2_id" placeholder="light.desk_light_2" /></div>
-            <div></div>
-          </div>
-        </div>
+        </section>
 
       </div>
 
-      <!-- Save bar -->
-      <div class="card span-12" style="margin-top:16px;position:sticky;bottom:0">
+      <!-- Sticky Save Bar -->
+      <div class="card span-12 sticky-savebar">
         <div class="row" style="align-items:center">
           <div style="flex:3">
-            <div class="ok-msg" id="okMsg"></div>
-            <div class="error-msg" id="errMsg"></div>
+            <div class="ok-msg" id="okMsg" role="status" aria-live="polite"></div>
+            <div class="error-msg" id="errMsg" role="alert" aria-live="assertive"></div>
           </div>
-          <div style="flex:1;text-align:right;min-width:200px">
+          <div style="flex:1;text-align:right;min-width:220px">
             <button class="btn" type="button" id="reloadBtn">Reload</button>
             <button class="btn primary" type="submit" id="saveBtn">Save Settings</button>
           </div>
         </div>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">
+        <p class="field-hint" style="margin:8px 0 0">
           ⚠️ Connection &amp; hardware changes (ports, COM, IPs, MQTT) take effect after a server restart.
         </p>
       </div>
     </form>
-  </div>
+  </main>
 
   <script src="/js/api.js"></script>
   <script src="/js/settings.js"></script>

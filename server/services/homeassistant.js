@@ -1,29 +1,19 @@
 /**
  * homeassistant.js - Controls Home Assistant entities via the HA REST API.
  *
- * This mirrors what the original Node-RED flow did: it calls Home Assistant
- * service actions (switch.turn_on / switch.turn_off, light.turn_on, ...) on
- * specific entity_ids. Plain MQTT publishes to `hamcontrol/global/*` are only
- * *status mirrors* for HA to read - they do NOT command the smart plugs/relays.
- * Actual on/off control must go through the HA service API (or a device's own
- * native command topic), which is what this module implements.
- *
- * Requires (in config.home_assistant):
- *   - enabled:  true
- *   - base_url: e.g. "http://192.168.1.54:8123"
- *   - token:    a Home Assistant long-lived access token
- *   - entities: { power_supply:{entity_id}, amplifier:{entity_id}, radio_relay:{entity_id}, ... }
+ * Calls Home Assistant service actions (switch.turn_on / switch.turn_off) on
+ * configured entity_ids, confirms the resulting state, and polls in parallel
+ * with a re-entrancy guard. Unchanged poll ticks are silent in the log ring
+ * buffer so startup and fault logs are preserved.
  */
 const state = require('./state');
 const mqtt = require('./mqtt');
 
 let cfg = null;
 let pollTimer = null;
+let startupTimer = null;
+let syncInFlight = false;
 
-/**
- * Logical device key -> the boolean field in state.power that the UI binds to.
- * These three are the powered devices the dashboard shows/toggles.
- */
 const DEVICE_MAP = {
   power_supply: 'powerSupply',
   radio_relay: 'radioPower',
@@ -32,7 +22,7 @@ const DEVICE_MAP = {
 
 function start(config) {
   cfg = (config && config.home_assistant) || {};
-  stopPolling();
+  stop();
 
   if (!cfg.enabled) {
     console.log('[ha] Home Assistant integration disabled in config (power toggles will not reach HA).');
@@ -48,14 +38,11 @@ function start(config) {
   console.log(`[ha] Home Assistant control ready -> ${cfg.base_url || '(no base_url)'}`);
   state.update('home_assistant', { enabled: isReady(), lastError: null });
 
-  // 1) Real-time monitoring via MQTT state topics (if configured per entity).
   setupMqttStateMonitoring();
 
-  // 2) Initial state sync from the HA REST API shortly after startup
-  //    (gives MQTT a moment to connect first). Then poll periodically as a
-  //    reliable fallback / discrepancy detector.
   if (isReady()) {
-    setTimeout(() => {
+    startupTimer = setTimeout(() => {
+      startupTimer = null;
       syncAllStates('startup').catch((e) => console.warn('[ha] initial sync error:', e.message));
       startPolling();
     }, 1500);
@@ -64,25 +51,21 @@ function start(config) {
   }
 }
 
+function stop() {
+  if (startupTimer) { clearTimeout(startupTimer); startupTimer = null; }
+  stopPolling();
+}
+
 function isReady() {
   return !!(cfg && cfg.enabled && cfg.base_url && cfg.token);
 }
 
-/** Resolve a logical device name to its configured HA entity_id. */
 function entityIdFor(deviceKey) {
   const ent = (cfg && cfg.entities) || {};
   const node = ent[deviceKey];
   return node && node.entity_id;
 }
 
-/**
- * Call a Home Assistant service action.
- * @param {string} domain   e.g. 'switch' | 'light'
- * @param {string} service  e.g. 'turn_on' | 'turn_off'
- * @param {string} entityId target entity_id
- * @param {object} [data]   extra service data (e.g. brightness/rgb for lights)
- * @returns {Promise<{ok:boolean, status?:number, error?:string}>}
- */
 async function callService(domain, service, entityId, data) {
   if (!cfg || !cfg.enabled) {
     console.warn(`[ha] skip ${domain}.${service} ${entityId} - integration disabled.`);
@@ -102,9 +85,9 @@ async function callService(domain, service, entityId, data) {
   const t0 = Date.now();
   console.log(`[ha] -> POST ${url} ${JSON.stringify(body)}`);
 
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), (cfg.timeout_ms || 5000));
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), (cfg.timeout_ms || 5000));
     const resp = await fetch(url, {
       method: 'POST',
       headers: {
@@ -114,7 +97,6 @@ async function callService(domain, service, entityId, data) {
       body: JSON.stringify(body),
       signal: ctrl.signal
     });
-    clearTimeout(timer);
     const text = await resp.text().catch(() => '');
     const ms = Date.now() - t0;
     if (resp.ok) {
@@ -128,27 +110,23 @@ async function callService(domain, service, entityId, data) {
     const msg = err.name === 'AbortError' ? `timeout after ${cfg.timeout_ms || 5000}ms` : err.message;
     console.error(`[ha] <- ERROR ${domain}.${service} ${entityId} (${ms}ms): ${msg}`);
     return { ok: false, error: msg };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-/**
- * Query the current state of a single entity from the HA REST API.
- * @param {string} entityId
- * @returns {Promise<{ok:boolean, on?:boolean, state?:string, error?:string}>}
- */
 async function getState(entityId) {
   if (!isReady()) return { ok: false, error: 'not_configured' };
   if (!entityId) return { ok: false, error: 'no_entity' };
 
   const url = `${cfg.base_url.replace(/\/+$/, '')}/api/states/${encodeURIComponent(entityId)}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), (cfg.timeout_ms || 5000));
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), (cfg.timeout_ms || 5000));
     const resp = await fetch(url, {
       headers: { 'Authorization': `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
       signal: ctrl.signal
     });
-    clearTimeout(timer);
     if (!resp.ok) {
       const text = await resp.text().catch(() => '');
       console.error(`[ha] getState ${entityId} FAILED ${resp.status}: ${text.slice(0, 160)}`);
@@ -161,13 +139,13 @@ async function getState(entityId) {
     const msg = err.name === 'AbortError' ? `timeout after ${cfg.timeout_ms || 5000}ms` : err.message;
     console.error(`[ha] getState ${entityId} ERROR: ${msg}`);
     return { ok: false, error: msg };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 /**
  * Interpret an HA / MQTT payload as a boolean on/off.
- * Accepts: on/off, ON/OFF, true/false, 1/0, and JSON like {"state":"on"} or
- * Shelly/Tasmota style {"output":true} / {"POWER":"ON"}.
  * @returns {boolean|null} null when undeterminable.
  */
 function parseOnOff(value) {
@@ -175,7 +153,6 @@ function parseOnOff(value) {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;
   let v = String(value).trim();
-  // Try JSON payloads first.
   if (v.startsWith('{') || v.startsWith('[')) {
     try {
       const obj = JSON.parse(v);
@@ -189,64 +166,74 @@ function parseOnOff(value) {
   return null;
 }
 
-/**
- * Apply a known device on/off value into central state.power, logging any
- * discrepancy between what the UI currently shows and the real device state.
- * @param {string} deviceKey  power_supply|radio_relay|amplifier
- * @param {boolean} on
- * @param {string} source     where this update came from (startup|poll|mqtt|command)
- */
 function applyDeviceState(deviceKey, on, source) {
   const stateKey = DEVICE_MAP[deviceKey];
-  if (!stateKey) return;
+  if (!stateKey) return false;
   const cur = state.get().power[stateKey];
-  if (cur !== on) {
-    console.log(`[ha] STATE CHANGE ${deviceKey} (${stateKey}): UI=${cur} -> actual=${on} [source:${source}]`);
-  } else {
+  const changed = cur !== on;
+  if (changed) {
+    console.log(`[ha] STATE CHANGE ${deviceKey} (${stateKey}): ${cur} -> ${on} [source:${source}]`);
+  } else if (source === 'command' || (cfg && cfg.debug_poll)) {
     console.log(`[ha] state confirmed ${deviceKey} (${stateKey})=${on} [source:${source}]`);
   }
   state.update('power', { [stateKey]: on });
   state.update('home_assistant', { source });
+  return changed;
 }
 
 /**
- * Read all three powered devices from HA and push their real states into the
- * central state (which auto-broadcasts to all WebSocket clients).
- * @param {string} source startup|poll|command
+ * Read all three powered devices from HA in parallel (with re-entrancy guard).
  */
 async function syncAllStates(source = 'poll') {
-  if (!isReady()) {
-    console.warn('[ha] syncAllStates skipped - not configured.');
-    return { ok: false, error: 'not_configured' };
-  }
+  if (!isReady()) return { ok: false, error: 'not_configured' };
+  if (syncInFlight) return { ok: true, skipped: true };
+  syncInFlight = true;
   state.update('home_assistant', { syncing: true });
-  console.log(`[ha] syncing device states from HA REST API [source:${source}]...`);
 
   const results = {};
   let anyError = null;
-  for (const [deviceKey, stateKey] of Object.entries(DEVICE_MAP)) {
-    const entityId = entityIdFor(deviceKey);
-    if (!entityId) { console.warn(`[ha] no entity_id mapped for ${deviceKey} - skipping.`); continue; }
-    const r = await getState(entityId);
-    if (r.ok && r.on !== null) {
-      applyDeviceState(deviceKey, r.on, source);
-      results[stateKey] = r.on;
-    } else {
-      anyError = r.error || 'unknown';
-      console.warn(`[ha] could not read ${deviceKey} (${entityId}): ${anyError}`);
-    }
-  }
+  let anyChanged = false;
 
-  state.update('home_assistant', {
-    syncing: false,
-    lastSync: Date.now(),
-    lastError: anyError
-  });
-  console.log(`[ha] sync complete [source:${source}] -> ${JSON.stringify(results)}${anyError ? ' (with errors: ' + anyError + ')' : ''}`);
-  return { ok: !anyError, states: results, error: anyError };
+  try {
+    const entries = Object.entries(DEVICE_MAP);
+    const settled = await Promise.allSettled(entries.map(async ([deviceKey, stateKey]) => {
+      const entityId = entityIdFor(deviceKey);
+      if (!entityId) return { deviceKey, stateKey, skipped: true };
+      const r = await getState(entityId);
+      return { deviceKey, stateKey, entityId, r };
+    }));
+
+    for (const item of settled) {
+      if (item.status !== 'fulfilled') {
+        anyError = item.reason ? item.reason.message : 'poll rejected';
+        continue;
+      }
+      const { deviceKey, stateKey, entityId, r, skipped } = item.value;
+      if (skipped) continue;
+      if (r.ok && r.on !== null) {
+        if (applyDeviceState(deviceKey, r.on, source)) anyChanged = true;
+        results[stateKey] = r.on;
+      } else {
+        anyError = r.error || 'unknown';
+        console.warn(`[ha] could not read ${deviceKey} (${entityId}): ${anyError}`);
+      }
+    }
+
+    state.update('home_assistant', {
+      syncing: false,
+      lastSync: Date.now(),
+      lastError: anyError
+    });
+
+    if (source !== 'poll' || anyChanged || anyError || (cfg && cfg.debug_poll)) {
+      console.log(`[ha] sync complete [source:${source}] -> ${JSON.stringify(results)}${anyError ? ' (error: ' + anyError + ')' : ''}`);
+    }
+    return { ok: !anyError, states: results, error: anyError };
+  } finally {
+    syncInFlight = false;
+  }
 }
 
-/** Begin periodic REST polling to keep state in sync (discrepancy detector). */
 function startPolling() {
   stopPolling();
   const sec = (cfg.polling_interval_sec || (cfg.power_sequencing && cfg.power_sequencing.polling_interval_sec) || 15);
@@ -261,18 +248,11 @@ function stopPolling() {
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
 }
 
-/**
- * Subscribe to HA MQTT state topics for real-time updates. A device gets
- * monitored when its config entry has a `state_topic`, e.g.:
- *   entities.amplifier = { entity_id: "switch.smart_plug_2", state_topic: "stat/amp/POWER" }
- * Payloads are parsed with parseOnOff(). This is best-effort and additive to
- * REST polling - if no topics are configured, polling alone keeps things synced.
- */
 function setupMqttStateMonitoring() {
   const ent = (cfg && cfg.entities) || {};
   let count = 0;
   for (const [deviceKey, node] of Object.entries(ent)) {
-    if (!DEVICE_MAP[deviceKey]) continue; // only the 3 powered devices
+    if (!DEVICE_MAP[deviceKey]) continue;
     const topic = node && node.state_topic;
     if (!topic) continue;
     mqtt.subscribe(topic, (t, payload) => {
@@ -292,12 +272,6 @@ function setupMqttStateMonitoring() {
   }
 }
 
-/**
- * Turn a logical switch device on/off via HA, then confirm the resulting state.
- * @param {string} deviceKey one of the configured entity keys (power_supply|amplifier|radio_relay)
- * @param {boolean} on
- * @returns {Promise<{ok:boolean, status?:number, error?:string, confirmed?:boolean}>}
- */
 async function setSwitch(deviceKey, on) {
   const entityId = entityIdFor(deviceKey);
   const service = on ? 'turn_on' : 'turn_off';
@@ -310,8 +284,6 @@ async function setSwitch(deviceKey, on) {
   }
   state.update('home_assistant', { lastError: null });
 
-  // Confirm the new state from HA and broadcast the *actual* value. HA needs a
-  // brief moment to reflect the change, so wait before reading back.
   await new Promise((r) => setTimeout(r, cfg.confirm_delay_ms || 600));
   const verify = await getState(entityId);
   if (verify.ok && verify.on !== null) {
@@ -332,8 +304,3 @@ module.exports = {
   start, stop, isReady, callService, setSwitch, entityIdFor,
   getState, syncAllStates, parseOnOff
 };
-
-/** Graceful shutdown - stop polling. */
-function stop() {
-  stopPolling();
-}
