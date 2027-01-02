@@ -44,4 +44,13 @@ WB0Z Shack Control directly operates **live amateur radio transmitters, a 1 kW l
 
 ## 4. Reporting a Vulnerability
 
-If you discover a security issue in this project, please contact the repository maintainer privately rather than publishing exploit details in a public GitHub issue.
+Please do not open a public issue for a security problem. Report it privately through
+GitHub: **Security** tab, then **Report a vulnerability**
+([direct link](https://github.com/gauthig/wb0z-ShackControl/security/advisories/new)).
+
+Include the affected version or commit, steps to reproduce, and the impact on the
+station (for example, whether it can key a transmitter, move the rotator or switch
+mains power). This is a volunteer-maintained project, so responses are best-effort.
+
+Security fixes are made on `main` and included in the next release; older releases
+are not patched separately.
