@@ -14,7 +14,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "bcryptjs": "^2.4.3",
+    "bcryptjs": "^3.0.3",
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
     "mqtt": "^5.7.0",
