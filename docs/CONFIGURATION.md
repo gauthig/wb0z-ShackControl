@@ -60,17 +60,19 @@ All configuration lives in the `config/` folder as plain JSON files:
 | `host_mode` | `automatic` = discover the radio on UDP 4992; `manual` = use `host`. |
 | `host` | Radio IP address (only used when `host_mode` is `manual`). |
 | `discovery_port` | FlexRadio discovery port (default 4992). |
+| `tcp_port` | SmartSDR command port (default 4992). |
 | `staleness_timeout_ms` | If no data for this long, the link is marked **down**. |
 | `watchdog_interval_sec` | How often the staleness check runs. |
 | `subscriptions` | SmartSDR subscription commands sent on connect. `{Client_ID}` is substituted. |
 | `amp_integration.amp_on_rf_power` | RF power (W setting) applied when the amp goes to **operate**. |
 | `amp_integration.amp_off_rf_power` | RF power applied when the amp returns to **standby**. |
 | `amp_integration.max_rf_power_with_amp` | Hard ceiling on RF power while the amp is engaged. |
-| `meters` | Map of meter definitions (topic match + display range). Used to scale the gauges. Each meter has `min`/`max` and optionally `conversion` (`dbm_to_watts`) or `global_var`. |
+| `meters` | Reference only. Meter routing and unit scaling are defined in `server/services/flexradio.js`, so editing these entries has no effect. |
+| `debug_meters` | Log meter definitions and every decoded meter sample. |
 
 ---
 
-## `serial` — Palstar LA-1K amplifier & Palstar HF-Auto tuner
+## `serial` — Amplifier, tuner and rotator
 
 ### Palstar LA-1K amplifier
 ```json
@@ -93,17 +95,34 @@ All configuration lives in the `config/` folder as plain JSON files:
 | `enabled` | Enable serial control of the amp. |
 | `serial_port` | Windows COM port (e.g. `COM7`). Check Device Manager → Ports. |
 | `baud_rate`, `data_bits`, `parity`, `stop_bits` | Serial line settings (9600/8/N/1). |
-| `response_timeout_ms` | Per-poll response timeout. |
+| `response_timeout_ms` | Not currently read. The amp is marked offline after 5 s without data. |
+| `antenna_names` | Labels for the dashboard antenna buttons (`"1"`, `"2"`, `"3"`). |
+| `send_frequency` | Send the slice frequency to the amp (default off; the LA-1K ignores it). |
+| `temperature_in` | Set to `"F"` if the firmware already reports Fahrenheit. |
+| `debug_raw` | Log status records when a non-spinner field changes. |
 | `protocol.poll_command` | Status poll string (`AR1;`). |
 | `protocol.poll_interval_sec` | How often to poll (seconds). |
 | `protocol.operate_command` / `standby_command` | Commands for operate (`AM1;`) / standby (`AM2;`). |
 | `protocol.antenna_select_command` | Antenna command; `{n}` is replaced by 1/2/3. |
-| `protocol.frequency_command` | Frequency command; `{freq_padded_8}` is an 8-digit zero-padded kHz value. |
-| `protocol.band_codes` | Maps the amp's band code field to a label. |
+| `protocol.frequency_command` | Frequency command, used only with `send_frequency`. Placeholders: `{freq_hz_11}`, `{freq_khz}`, `{freq_mhz}`, `{freq_padded_8}` (kHz). |
+| `protocol.band_codes` | Not currently read; the band label is derived from the frequency. |
 | `protocol.key_status_codes` | Maps the amp's key-status field to a label. |
 
-> If `serialport` cannot load or the port is missing, the amp runs in
-> **simulation mode** and the rest of the app keeps working.
+> If the `serialport` package cannot load, the amp runs in **simulation mode**.
+> If the COM port is missing or busy, the amp shows offline and the server
+> retries with backoff. The rest of the app keeps working either way.
+
+### EA4TX ERC-Mini rotator
+```json
+"erc_mini_rotator": { "enabled": true, "serial_port": "COM5", "baud_rate": 9600 }
+```
+
+| Key | Meaning |
+|---|---|
+| `enabled` | Enable serial control of the rotator. |
+| `serial_port` | COM port of the ERC-Mini (GS-232B mode). |
+| `baud_rate` | Line speed (default 9600, fixed 8N1). |
+| `debug_raw` | Log every reply from the ERC-Mini. |
 
 ### Palstar HF-Auto Tuner
 Direct serial connection to the tuner's remote-control port — the HF-AUTO
@@ -143,30 +162,16 @@ command for it.
 > The rotator is now controlled directly over serial (see `rotator.js` /
 > `serial.erc_mini_rotator`) and the tuner over `serial.palstar_hf_auto_tuner`.
 > This section remains only because the rotator heading `presets` shown in the
-> dashboard dropdown still live here.
+> dashboard dropdown still live here. Every other key in it is ignored.
 
-### PST Rotator
 ```json
 "pst_rotator": {
-  "enabled": true,
-  "listen_port": 12001,
-  "send_address": "127.0.0.1",
-  "send_port": 12000,
-  "poll_command": "<PST>AZ?</PST>",
-  "poll_interval_sec": 10,
-  "set_azimuth_command": "<PST><AZIMUTH>{degrees}</AZIMUTH></PST>",
-  "stop_command": "<PST><STOP>1</STOP></PST>",
-  "presets": [ { "label": "Caribbean", "value": 100 }, ... ]
+  "presets": [ { "label": "Caribbean", "value": 100 } ]
 }
 ```
 
 | Key | Meaning |
 |---|---|
-| `listen_port` | UDP port the app listens on for azimuth data **from** PstRotator (12001). |
-| `send_address` / `send_port` | Where commands are **sent** (PstRotator on 127.0.0.1:12000). |
-| `poll_command` / `poll_interval_sec` | Azimuth poll string and interval. |
-| `set_azimuth_command` | Command to turn the rotator; `{degrees}` is replaced. |
-| `stop_command` | Emergency stop command. |
 | `presets` | Heading shortcuts shown in the dashboard dropdown. |
 
 ---
@@ -224,7 +229,7 @@ command for it.
 | `base_url` | HA URL, e.g. `http://192.168.1.54:8123`. |
 | `token` | **Home Assistant long-lived access token** (Profile → Long-Lived Access Tokens). Required for power control. |
 | `timeout_ms` | HTTP request timeout for HA service calls and state reads. |
-| `polling_interval_sec` | How often the server re-reads device states from HA to stay in sync (set `0` to disable). |
+| `polling_interval_sec` | How often the server re-reads device states from HA to stay in sync (default 15). `0` does not currently disable polling; it falls back to the default. |
 | `confirm_delay_ms` | Wait after a switch command before reading the state back to confirm it. |
 | `entities.*.entity_id` | The HA entity switched by each power button. |
 | `entities.*.state_topic` | *(optional)* An MQTT topic that publishes this device's on/off state for real-time updates. Leave blank to rely on REST polling. |
@@ -264,7 +269,7 @@ the devices. All HA calls are logged with `[ha]` / `[power]` prefixes.
 |---|---|
 | `amp_rf_power_limiting.enabled` | Apply the FlexRadio RF power rules when the amp mode changes. |
 | `tuner_antenna_rules.enabled` | Auto-force tuner mode when an antenna is selected. |
-| `desk_light_tx_rx.enabled` | TX/RX desk-light color automation (requires HA). |
+| `desk_light_tx_rx.enabled` | Reserved. Desk-light automation is not implemented yet. |
 
 ---
 

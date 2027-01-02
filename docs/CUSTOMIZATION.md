@@ -18,7 +18,7 @@ WB0Z Shack Control is intentionally built with plain Node.js, vanilla JS, CSS cu
 
 ## 2. Center the Azimuthal World Map on Your QTH
 
-The compass coastline map in [client/js/azmap.js](../client/js/azmap.js) is an azimuthal-equidistant SVG `<path>` projected around Apple Valley, CA (`34.5° N, 117.3° W`) onto a `200 × 200` SVG viewBox (center `(100, 100)`, radius `78`).
+The compass coastline map in [client/js/azmap.js](../client/js/azmap.js) is an azimuthal-equidistant SVG `<path>` projected around Apple Valley, CA (`34.5° N, 117.2° W`) onto a `200 × 200` SVG viewBox (center `(100, 100)`, radius `78`).
 
 To customize it for your own QTH:
 1. Project Natural Earth `110m` coastlines using an azimuthal-equidistant projection centered on your latitude/longitude, scaled so `180°` maps to radius `78` around `(100, 100)`.

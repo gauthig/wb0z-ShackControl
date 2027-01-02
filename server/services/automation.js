@@ -3,7 +3,7 @@
  *
  * Keeps individual hardware services decoupled by listening on state.onChange:
  *   - Feeds FlexRadio active-slice frequency changes to HF-Auto tuner & LA-1K amp.
- *   - Coordinates amp operate/standby RF-power limiting rules cleanly.
+ *   - Exposes onAmpModeChange() so the amp route can apply RF-power presets.
  */
 const state = require('./state');
 const tuner = require('./tuner');
@@ -35,7 +35,11 @@ function isAmpRfLimitingEnabled() {
   return !rule || rule.enabled !== false;
 }
 
-/** Apply FlexRadio drive limit when amplifier switches between operate & standby. */
+/**
+ * Apply the FlexRadio drive preset for an amp operate/standby switch.
+ * Called by the POST /amp/mode route only: a mode change made on the amp front
+ * panel updates state but does not run this rule.
+ */
 function onAmpModeChange(mode) {
   if (!isAmpRfLimitingEnabled()) return null;
   return flex.applyAmpRfRule(mode);

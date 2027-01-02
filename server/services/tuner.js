@@ -4,8 +4,8 @@
  * Replaces the HF-AUTO Controller UDP bridge. Speaks the tuner's native
  * binary protocol directly on the COM port (default COM4, 4800 baud 8N2).
  *
- * Protocol decoded from the HF-AUTO Controller app (MW0LGE) decoder IL,
- * cross-checked with github.com/hexnoctal/hf-auto-tuner:
+ * Protocol decoded from the HF-AUTO Controller app (MW0LGE) decoder IL, which
+ * is authoritative where third-party notes (hexnoctal/hf-auto-tuner) differ:
  *
  *   Status frame — streamed continuously by the tuner, 12 bytes:
  *     [0]  0x77 frame header

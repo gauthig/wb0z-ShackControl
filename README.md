@@ -1,5 +1,10 @@
 # 📡 WB0Z Shack Control
 
+[![CI](https://github.com/gauthig/wb0z-ShackControl/actions/workflows/ci.yml/badge.svg)](https://github.com/gauthig/wb0z-ShackControl/actions/workflows/ci.yml)
+[![Security](https://github.com/gauthig/wb0z-ShackControl/actions/workflows/security.yml/badge.svg)](https://github.com/gauthig/wb0z-ShackControl/actions/workflows/security.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)
+
 A lightweight, standalone **Node.js / Express + WebSocket** web application for controlling an amateur radio station from any desktop or tablet browser on your local network. It talks directly to your radio, amplifier, rotator, antenna tuner, and Home Assistant power relays — replacing Node-RED with zero database and zero frontend build step.
 
 ![WB0Z Shack Control Dashboard](docs/images/dashboard.png)
@@ -49,7 +54,7 @@ Open **`http://localhost:3000`** in your browser. See your OS install guide belo
 
 ### Developer, AI Tooling, Security & Legal
 - **[Using Antigravity (Agents, Skills, Rules & MCP)](docs/ANTIGRAVITY.md)** — `.agents/` hardware rules, `Senior-Software-Architect` & `Senior-UIUX-Architect` review skill, and remote `shackcontrol` MCP setup
-- **[Security Statement](docs/SECURITY.md)** — Private-LAN model, auth/revocation/XSS protections, secret hygiene, and operator best practices
+- **[Security Policy](SECURITY.md)** — Private-LAN model, auth/revocation/XSS protections, secret hygiene, and operator best practices
 - **[License & Legal Notice](docs/LICENSE-INFO.md)** — Apache License 2.0 summary (full text in [LICENSE](LICENSE))
 
 ---
@@ -60,6 +65,10 @@ Open **`http://localhost:3000`** in your browser. See your OS install guide belo
 npm run lint   # ESLint house style check
 npm test       # Zero-hardware unit & integration test suite (node --test)
 ```
+
+The server runs on Node.js 18 or later; linting (ESLint 10) needs Node.js 20.19 or later.
+See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request and
+[CHANGELOG.md](CHANGELOG.md) for release history.
 
 ---
 

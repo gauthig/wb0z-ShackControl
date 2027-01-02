@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake credentials used as unit test fixtures"
+paths = ['''(^|/)test/.*\.test\.js$''']

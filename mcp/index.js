@@ -2,8 +2,8 @@
  * mcp/index.js - MCP stdio server for WB0Z ShackControl
  *
  * Runs on the dev machine (this PC). Connects to the ShackControl server
- * running on the remote LAN PC and exposes read/status/log tools to MCP
- * clients (Antigravity, Claude, etc.) during development and testing.
+ * running on the remote LAN PC and exposes health, status and log tools, plus a
+ * confirm-gated restart, to MCP clients (Antigravity, Claude, etc.).
  *
  * Configuration via environment variables (from MCP client env config or
  * untracked local .env / mcp/.env files — see .env.example):
