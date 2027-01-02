@@ -6,7 +6,7 @@ description: "Palstar LA-1K amplifier serial protocol (COM7, 9600 8N1)"
 
 # Palstar LA-1K Amplifier Serial Protocol
 
-Connected on server **COM7**, **9600 8N1**, firmware `1.09E` (TI MSP430). Polled with `AR1;`; commands are `AM1;` / `AM2;` (operate / standby) and `AA{n};` (antenna). All commands and the status stream share COM7. Missing port falls back to simulation mode so the app keeps running.
+Connected on server **COM7**, **9600 8N1**, firmware `1.09E` (TI MSP430). Polled with `AR1;`; commands are `AM1;` / `AM2;` (operate / standby) and `AA{n};` (antenna). All commands and the status stream share COM7. If the `serialport` package is absent the service runs in simulation mode; a missing COM port shows offline and is retried.
 
 ## Status Record (~9/sec)
 Fields are `;`-delimited and the record is terminated by `\r` (**not** `;` — `;` is the field separator). 15 fields:

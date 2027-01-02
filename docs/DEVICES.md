@@ -14,7 +14,7 @@ WB0Z Shack Control speaks directly to every piece of station equipment without N
   - `host_mode: "manual"` connects directly to the fixed IP entered in `host`.
 - **Subscriptions & Telemetry:** Subscribes to slices, meters (PA temperature, fan RPM, SWR, forward power, PA volts/current, mic/comp/gain), transmit status (`TX`/`RX`, TX filter `lo`/`hi`, `rfpower` readback), and APD calibration state (`off` / `calibrating` / `calibrated`).
 - **Amp RF-Power Integration (`flexradio.amp_integration`):**
-  - `amp_on_rf_power` (default `30` W): Drive set automatically when switching the LA-1K to **Operate**.
+  - `amp_on_rf_power` (default `30` W): Drive set automatically when switching the LA-1K to **Operate** from the dashboard (not from the amp front panel).
   - `amp_off_rf_power` (default `90` W): Drive restored when switching to **Standby**.
   - `max_rf_power_with_amp` (default `50` W): Hard safety ceiling enforced on both the dashboard RF slider and backend API whenever the LA-1K is online and in **Operate**.
 - **Auto-Recovery:** Uses TCP keepalive (10 s) and automatically tears down and reconnects stale half-open sockets.

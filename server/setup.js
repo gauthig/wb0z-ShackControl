@@ -1,7 +1,8 @@
 /**
  * setup.js - One-time bootstrap.
  *
- * Run automatically by index.js on first start (and manually via `npm run setup`).
+ * Run by index.js on every start (and manually via `npm run setup`). Each step
+ * only acts when something is missing, so repeat runs change nothing.
  * - Ensures config.json exists (cloned from config.template.json).
  * - Ensures users.json exists with an initial admin account (credentials read
  *   from .env / environment variables, or a one-time random password if unset).

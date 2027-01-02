@@ -66,7 +66,7 @@ over Airbnb/Standard/Prettier to codify the existing consistent style with zero 
 ## Known gotchas
 - **ERC-Mini rotator:** commands terminate with CR only (`\r`, no LF); replies are GS-232B `AZ=aaa` format. Jog uses R/L continuous rotation + a 2 s server-side watchdog fed by client heartbeats.
 - **HF-Auto tuner:** 4800 baud **8N2**; 12-byte binary status frames (13-bit power, 10-bit SWR/L); MANUAL mode has no serial command (front panel only); first set-frequency after connect is sent twice (firmware quirk).
-- **LA-1K amp:** `;`-delimited status fields, terminate on `\r`; antenna is not reported back; RF-sensing only (no CAT frequency pre-feed). Missing port → simulation mode, app keeps running.
+- **LA-1K amp:** `;`-delimited status fields, terminate on `\r`; antenna is not reported back; RF-sensing only (no CAT frequency pre-feed). Missing `serialport` package → simulation mode; missing COM port → offline with retry. The app keeps running.
 - **FlexRadio:** meter definitions use `#` delimiters; TX filter is `lo`/`hi` but slice filter is `filter_lo`/`filter_hi`; APD "calibrated" state derives from `equalizer_active` across multiple objects.
 - **config.json `udp.pst_rotator` looks dead but isn't** — rotator/tuner are serial now, yet the dashboard heading presets still live under that legacy key.
 - **Browser cache:** after client/ changes, hard-refresh (Ctrl+F5) — stale JS is a recurring trap.

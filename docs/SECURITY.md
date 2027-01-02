@@ -28,7 +28,7 @@ WB0Z Shack Control directly operates **live amateur radio transmitters, a 1 kW l
   - `.env`, `mcp/.env`, `config/config.json`, `config/users.json`, and `.claude/settings*.json` are gitignored.
   - Saved secrets (`mqtt.password`, `home_assistant.token`, `site.jwt_secret`) are masked on `GET /api/settings` and `GET /api/config` and preserved automatically on partial saves.
   - `server/auth.js` fails closed if `site.jwt_secret` is missing or left as a placeholder.
-- **Admin Diagnostic Endpoint Gating:** `/api/admin/*` routes enforce a private-LAN IP gate (`server/middleware/lan-only.js`), and `/api/admin/logs`, `/api/admin/status`, and `/api/admin/restart` additionally require an **Admin JWT**.
+- **Admin Diagnostic Endpoint Gating:** `/api/admin/*` routes accept only loopback and `192.168.1.x` clients (`server/middleware/lan-only.js`; edit it if your LAN uses another subnet), and `/api/admin/logs`, `/api/admin/status`, and `/api/admin/restart` additionally require an **Admin JWT**.
 
 ---
 

@@ -1,6 +1,6 @@
 /* Azimuthal-equidistant world coastlines centered on Apple Valley, CA (34.5008N 117.1859W).
    Generated from Natural Earth 110m land data; coords fit the compass viewBox (center 100,100 r=78).
-   Regenerate with a new QTH via the projection script in the repo history. */
+   To use another QTH, regenerate the path (see docs/CUSTOMIZATION.md). */
 document.addEventListener('DOMContentLoaded', function () {
   const el = document.getElementById('azMap');
   if (el) el.setAttribute('d', AZMAP_PATH);
