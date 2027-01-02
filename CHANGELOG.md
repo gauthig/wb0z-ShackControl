@@ -5,7 +5,7 @@ Notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
-## [0.90] - Unreleased
+## [0.90] - 2027-01-02
 
 First tagged release.
 
