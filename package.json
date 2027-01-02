@@ -17,9 +17,9 @@
     "bcryptjs": "^2.4.3",
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
-    "mqtt": "^5.7.0",
+    "mqtt": "^5.18.1",
     "serialport": "^12.0.0",
-    "ws": "^8.17.0"
+    "ws": "^8.23.4"
   },
   "engines": {
     "node": ">=18.0.0"
@@ -27,7 +27,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^5.10.0",
-    "eslint": "^10.7.0",
-    "globals": "^17.7.0"
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1"
   }
 }
